@@ -320,6 +320,11 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
         var legCargo = MovementCargo.Resolve(request, topology);
         bool isChain = topology.PickupRuns.Count <= 1 && topology.DeliveryRuns.Count <= 1;
 
+        // Runs that do not meet are rejected before any leg is routed, so no road-route provider is called for them.
+        // A single chain keeps checking leg by leg, as it always has, so its errors arrive in the same order.
+        if (!isChain)
+            CheckRunsJoin(request, topology, resolvedByCode, seaPortCodes);
+
         for (int i = 0; i < request.Legs.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -331,18 +336,7 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
             ValidateWaypoint(sequence, "to", leg.ToKind, leg.Mode, to, request.AdditionalLocationFunctions);
 
             foreach (int p in topology.Predecessors[i])
-            {
-                var prior = legResults[p].To;
-                if (Haversine.DistanceKm(prior.Coordinate, from.Coordinate) > SamePlaceKm)
-                {
-                    throw new ArgumentException(
-                        $"Leg {sequence} starts at {from.Label}, but leg {p + 1} ends at {prior.Label}. " +
-                        (isChain || ReferenceEquals(topology.RunOf[p], topology.RunOf[i])
-                            ? "Movement legs must form one continuous chain."
-                            : "Every pickup run must end, and every delivery run start, where main carriage meets them."),
-                        nameof(request));
-                }
-            }
+                CheckJoin(topology, isChain, p, legResults[p].To, i, from);
 
             GeoJsonFeature feature;
             if (leg.Mode == TransportMode.Sea)
@@ -440,37 +434,73 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
             legResults.Add(new LegResult(sequence, leg, from, to, feature, cargo.Kg, cargo.Teu));
         }
 
-        CheckRunsMeet(topology, legResults);
         return new MovementResult(legResults, units.ToUnitString(), request.CargoTonnes, request.CargoTeu, topology);
     }
 
     /// <summary>
-    /// Checks that pickup runs with no main carriage or delivery after them all end at one place, and that delivery
-    /// runs with nothing before them all start at one place. Elsewhere each run is checked against the legs it joins.
+    /// Resolves every leg's ends and checks that each leg starts where the legs before it end, that pickup runs with
+    /// no main carriage or delivery after them all end at one place, and that delivery runs with nothing before them
+    /// all start at one place. Nothing is routed, so a mismatch is reported before any provider is called.
     /// </summary>
-    private static void CheckRunsMeet(MovementTopology topology, List<LegResult> legResults)
+    private void CheckRunsJoin(
+        MovementRequest request,
+        MovementTopology topology,
+        Dictionary<(string Code, Coordinate? Coordinate, string? Name), (ResolvedLocation, string?)> resolvedByCode,
+        HashSet<string> seaPortCodes)
     {
-        if (topology.MainLegs.Count == 0 && topology.DeliveryRuns.Count == 0)
-            CheckSamePlace(topology.PickupRuns.Select(run => legResults[run.Legs[^1]]).ToArray(), end: true);
-        if (topology.MainLegs.Count == 0 && topology.PickupRuns.Count == 0)
-            CheckSamePlace(topology.DeliveryRuns.Select(run => legResults[run.Legs[0]]).ToArray(), end: false);
+        var from = new ResolvedLocation[request.Legs.Count];
+        var to = new ResolvedLocation[request.Legs.Count];
+        for (int i = 0; i < request.Legs.Count; i++)
+        {
+            from[i] = ResolveLocation(request.Legs[i].From, request, resolvedByCode, seaPortCodes).Resolved;
+            to[i] = ResolveLocation(request.Legs[i].To, request, resolvedByCode, seaPortCodes).Resolved;
+        }
 
-        static void CheckSamePlace(LegResult[] legs, bool end)
+        for (int i = 0; i < request.Legs.Count; i++)
+        {
+            foreach (int p in topology.Predecessors[i])
+                CheckJoin(topology, isChain: false, p, to[p], i, from[i]);
+        }
+
+        if (topology.MainLegs.Count == 0 && topology.DeliveryRuns.Count == 0)
+            CheckSamePlace(topology.PickupRuns.Select(run => run.Legs[^1]).ToArray(), to, "ends", "Every pickup run must end at the same place.");
+        if (topology.MainLegs.Count == 0 && topology.PickupRuns.Count == 0)
+            CheckSamePlace(topology.DeliveryRuns.Select(run => run.Legs[0]).ToArray(), from, "starts", "Every delivery run must start at the same place.");
+
+        static void CheckSamePlace(int[] legs, ResolvedLocation[] places, string verb, string rule)
         {
             for (int j = 1; j < legs.Length; j++)
             {
-                var first = end ? legs[0].To : legs[0].From;
-                var other = end ? legs[j].To : legs[j].From;
+                var first = places[legs[0]];
+                var other = places[legs[j]];
                 if (Haversine.DistanceKm(first.Coordinate, other.Coordinate) > SamePlaceKm)
                 {
                     throw new ArgumentException(
-                        end
-                            ? $"Leg {legs[j].Sequence} ends at {other.Label}, but leg {legs[0].Sequence} ends at {first.Label}. Every pickup run must end at the same place."
-                            : $"Leg {legs[j].Sequence} starts at {other.Label}, but leg {legs[0].Sequence} starts at {first.Label}. Every delivery run must start at the same place.",
+                        $"Leg {legs[j] + 1} {verb} at {other.Label}, but leg {legs[0] + 1} {verb} at {first.Label}. {rule}",
                         "request");
                 }
             }
         }
+    }
+
+    /// <summary>Throws when leg <paramref name="index"/> does not start where leg <paramref name="prior"/> ends.</summary>
+    private static void CheckJoin(
+        MovementTopology topology,
+        bool isChain,
+        int prior,
+        ResolvedLocation priorEnd,
+        int index,
+        ResolvedLocation start)
+    {
+        if (Haversine.DistanceKm(priorEnd.Coordinate, start.Coordinate) <= SamePlaceKm)
+            return;
+
+        throw new ArgumentException(
+            $"Leg {index + 1} starts at {start.Label}, but leg {prior + 1} ends at {priorEnd.Label}. " +
+            (isChain || ReferenceEquals(topology.RunOf[prior], topology.RunOf[index])
+                ? "Movement legs must form one continuous chain."
+                : "Every pickup run must end, and every delivery run start, where main carriage meets them."),
+            "request");
     }
 
     /// <summary>

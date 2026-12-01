@@ -116,7 +116,7 @@ Distance basis = maritime_network/road_network are network routes; circuity_esti
 Timing         = planning lower bound from configured assumptions; excludes carrier schedules, customs and disruption
 CO2e rate      = grams of CO2e emitted moving 1 tonne 1 km (configured factor for the mode)
 CO2e per tonne = rate × leg distance: kg of CO2e for each tonne of cargo carried over the leg
-CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs
+CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs; pickup and delivery runs are charged on the load each leg carries
 ```
 
 ### Milk run and multi-drop
@@ -162,7 +162,7 @@ Distance basis = maritime_network/road_network are network routes; circuity_esti
 Timing         = planning lower bound from configured assumptions; excludes carrier schedules, customs and disruption
 CO2e rate      = grams of CO2e emitted moving 1 tonne 1 km (configured factor for the mode)
 CO2e per tonne = rate × leg distance: kg of CO2e for each tonne of cargo carried over the leg
-CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs
+CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs; pickup and delivery runs are charged on the load each leg carries
 ```
 
 ### Sea and rail movement
@@ -569,11 +569,11 @@ The plan has one leg per stop. Runs are named `1`, `2` and so on in the order gi
 
 Calling `PickupTo` more than once before any other leg, or `DeliverTo` more than once at the end, builds a single milk run or multi-drop without the run types. A plan built only with `From`, `PickupTo`, `ThenTo` and `DeliverTo` once each routes exactly as before.
 
-**Cargo and CO2e.** `kg:` on a stop is the weight collected or dropped there, and `teu:` marks a full-container pickup or drop. The load on each leg follows from its run's stops, so it grows along a milk run and shrinks along a multi-drop, and each leg's CO2e is charged on its own load. Main carriage carries the movement's `CargoTonnes` and `CargoTeu`; without them, it carries everything collected. Stops without a weight share whatever is left of the movement's weight equally, and those legs report `co2e_basis` `even_split`. With only a total weight, three separate pickups each carry a third rather than the whole shipment, so the pickup weight is not counted three times. Stop weights that add up to more than the movement's weight, or deliveries that add up to more than main carriage brought, throw an `ArgumentException`, as does a side where some stops have a weight and others do not with no total to share. With no stop weights and no movement cargo at all, legs report CO2e per tonne only, as before. The movement's TEU count is never shared across stops, because collections and drops are usually loose cargo. A single pickup or delivery without stop cargo is charged on the movement's cargo, as before.
+**Cargo and CO2e.** `kg:` on a stop is the weight collected or dropped there, and `teu:` marks a full-container pickup or drop. The load on each leg follows from its run's stops, so it grows along a milk run and shrinks along a multi-drop, and each leg's CO2e is charged on its own load. Main carriage carries the movement's `CargoTonnes` and `CargoTeu`; without them, it carries everything collected. Stops without a weight share whatever is left of the movement's weight equally, and those legs report `co2e_basis` `even_split`. With only a total weight, three separate pickups each carry a third rather than the whole shipment, so the pickup weight is not counted three times. Stop weights that add up to more than the movement's weight, or that leave nothing for the stops without one, or deliveries that add up to more than main carriage brought, throw an `ArgumentException`, as does a side where some stops have a weight and others do not with no total to share. With no stop weights and no movement cargo at all, legs report CO2e per tonne only, as before. The movement's TEU count is never shared across stops, because collections and drops are usually loose cargo. A single pickup or delivery without stop cargo is charged on the movement's cargo, as before.
 
 **Time.** Runs on one side happen at the same time, so `TotalTransitHours` and the time components are taken along `CriticalPath`: the slowest pickup run, main carriage, then the slowest delivery run. Distance, `LengthByMode` and `TotalCo2eKg` add up every leg. A tonne of cargo travels only one pickup and one delivery run, so `TotalCo2eKgPerTonne` follows the highest-emitting run on each side. `MovementResult.Runs` gives each run's length, time and CO2e. For a movement that is one chain of legs, every total is the same as before.
 
-**Output.** Run legs carry `run`, and legs whose load came from their run carry `cargo_kg` and, for containers, `cargo_teu`. `LegResult.Run`, `CargoKg` and `CargoTeu` return the same. `ToText()` shows the run after the kind, such as `Pickup[2]`, and names the critical path. Code that builds `MovementLeg`s directly sets `Run`, `StopKg` and `StopTeu`; legs of a run must be consecutive, pickups first and deliveries last. The text form takes a run label and stop cargo:
+**Output.** Run legs carry `run`, and legs whose load came from their run carry `cargo_kg` and, for containers, `cargo_teu`. `LegResult.Run`, `CargoKg` and `CargoTeu` return the same. `ToText()` shows the run after the kind, such as `Pickup[2]`, and names the critical path. Code that builds `MovementLeg`s directly sets `Run`, `StopKg` and `StopTeu`; legs of a run must be consecutive, pickups first and deliveries last. The text form takes a run label and stop cargo, weight and TEU in either order:
 
 ```text
 Pickup[1] Place GBMNC to Port GBFXT Road 450 kg

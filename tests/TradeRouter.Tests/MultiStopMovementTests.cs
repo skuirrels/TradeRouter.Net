@@ -148,6 +148,66 @@ public class MultiStopMovementTests
     }
 
     [Fact]
+    public void CalculateMovement_EstimatedPickupWeightDoesNotLimitDeliveries()
+    {
+        // Only a TEU count is known, so the pickups share an estimate of 10 t; the stated deliveries add up to more.
+        var plan = MovementPlan
+            .FromPickups(
+                PickupRun.CollectFrom(Waypoint.Place("GBMNC")).To(Waypoint.Port("GBFXT"), TransportMode.Road),
+                PickupRun.CollectFrom(Waypoint.Place("GBBHM")).To(Waypoint.Port("GBFXT"), TransportMode.Road))
+            .ThenTo(Waypoint.Port("CNSHA"), TransportMode.Sea)
+            .DeliverToEach(
+                DeliveryRun.DropAt(Waypoint.Place("CNHGH"), TransportMode.Road, kg: 7000),
+                DeliveryRun.DropAt(Waypoint.Place("CNNKG"), TransportMode.Road, kg: 5000));
+
+        var result = Calculate(plan, cargoTeu: 1);
+
+        result.Legs[0].CargoKg.Should().BeApproximately(5000.0, Precision);
+        result.Legs[3].CargoKg.Should().Be(7000.0);
+        result.Legs[4].CargoKg.Should().Be(5000.0);
+    }
+
+    [Fact]
+    public void CalculateMovement_RejectsStopsLeftWithNothingToCarry()
+    {
+        var act = () => Calculate(ConsolidationPlan(kgA: 450, kgB: null, kgC: 2030), cargoTonnes: 2.48);
+
+        act.Should().Throw<ArgumentException>().WithMessage(
+            "The pickup stops with a weight add up to 2,480 kg, leaving nothing of the 2,480 kg the movement carries for 1 stop without one.*");
+    }
+
+    [Fact]
+    public async Task CalculateMovement_RejectsPickupRunsThatMissEachOtherBeforeCallingTheProvider()
+    {
+        var provider = new CountingProvider();
+        var request = new MovementRequest
+        {
+            Legs =
+            [
+                new MovementLeg("GBMNC", "GBFXT", TransportMode.Road, LegKind.Pickup) { Run = "1" },
+                new MovementLeg("GBBHM", "GBSOU", TransportMode.Road, LegKind.Pickup) { Run = "2" }
+            ],
+            RoadRouteProvider = provider
+        };
+
+        var act = async () => await TradeRouterEngine.Default.CalculateMovementAsync(request);
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*Every pickup run must end at the same place.*");
+        provider.Calls.Should().Be(0);
+    }
+
+    private sealed class CountingProvider : IRoadRouteProvider
+    {
+        public int Calls { get; private set; }
+
+        public ValueTask<RoadRouteResult> RouteAsync(RoadRouteRequest request, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return ValueTask.FromResult(new RoadRouteResult { Status = RoadRouteStatus.Unavailable, Source = "counting" });
+        }
+    }
+
+    [Fact]
     public void CalculateMovement_TimeFollowsTheSlowestRunsAndDistanceCountsEveryLeg()
     {
         var result = Calculate(ConsolidationPlan());
@@ -367,12 +427,39 @@ public class MultiStopMovementTests
     }
 
     [Fact]
+    public void Parser_AcceptsTeuBeforeWeightAndRejectsBadAmounts()
+    {
+        var leg = MovementParser.Parse("Delivery[1] CNSHA to CNSZX Road 1 TEU 4,000 kg")[0];
+        var misplacedComma = () => MovementParser.Parse("Pickup[A] GBMNC to GBFXT Road 12,00 kg");
+        var twoWeights = () => MovementParser.Parse("Pickup[A] GBMNC to GBFXT Road 450 kg 1 TEU 200 kg");
+
+        leg.StopTeu.Should().Be(1.0);
+        leg.StopKg.Should().Be(4000.0);
+        misplacedComma.Should().Throw<FormatException>().WithMessage("Line 1 is not a recognised leg*");
+        twoWeights.Should().Throw<FormatException>().WithMessage("Line 1 gives a stop weight twice*");
+    }
+
+    [Fact]
+    public void Parser_RejectsAWhitespacePaddedLineQuickly()
+    {
+        string padded = "Pickup GBMNC to GBFXT Road 450" + new string(' ', 40_000) + "kg" + new string(' ', 40_000) + "x";
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var leg = MovementParser.TryParseLine(padded);
+
+        leg.Should().BeNull();
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(500), "the pattern must not backtrack over runs of spaces");
+        MovementParser.TryParseLine("Pickup[A]   GBMNC \t to  GBFXT   Road  450   kg")!.StopKg.Should().Be(450.0);
+    }
+
+    [Fact]
     public void ToText_LabelsRunsAndNamesTheCriticalPath()
     {
         string text = Calculate(ConsolidationPlan()).ToText();
 
         text.Should().Contain("Pickup[2]").And.Contain("Delivery[1]").And.Contain("even_split");
         text.Should().Contain("Critical path  = legs ");
+        text.Should().Contain("CO2e per tonne × the load each leg carries");
         text.Should().Contain("Delivery[1] Road", "a long run label widens the Kind column instead of running into Mode");
     }
 }

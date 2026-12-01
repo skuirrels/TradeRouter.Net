@@ -118,8 +118,16 @@ internal static class MovementTextFormatter
         if (!movement.TotalCo2eKg.HasValue)
             return "CO2e total     = not calculated because cargo weight or TEU count was not supplied";
 
+        // Legs whose load came from their run's stops are charged on that load, not on the movement's weight.
+        bool runLoads = movement.Legs.Any(leg => leg.Feature.Properties.CargoKg.HasValue || leg.Feature.Properties.CargoTeu.HasValue);
+        const string runLoadNote = "; pickup and delivery runs are charged on the load each leg carries";
+
         if (!movement.CargoTeu.HasValue)
-            return "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × cargo weight";
+        {
+            return runLoads
+                ? "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × the load each leg carries"
+                : "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × cargo weight";
+        }
 
         double? seaRate = movement.Legs
             .FirstOrDefault(leg => leg.Leg.Mode == TransportMode.Sea)?
@@ -127,7 +135,7 @@ internal static class MovementTextFormatter
         string rate = seaRate.HasValue
             ? seaRate.Value.ToString("#,0.#", CultureInfo.InvariantCulture)
             : "the configured";
-        return $"CO2e total     = kg of CO2e for this shipment: {rate} g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs";
+        return $"CO2e total     = kg of CO2e for this shipment: {rate} g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs{(runLoads ? runLoadNote : string.Empty)}";
     }
 
     private static void AppendInvariant(StringBuilder output, FormattableString line) =>
