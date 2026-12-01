@@ -16,9 +16,9 @@ public class MultiStopMovementTests
             PickupRun.CollectFrom(Waypoint.Place("GBMNC"), kg: kgA)
                 .To(Waypoint.Port("GBFXT"), TransportMode.Road),
 
-            // Run 2: milk run, collects at GBBHM, then GBCOV, then to the hub
+            // Run 2: milk run, collects at GBBHM, then GBCVT, then to the hub
             PickupRun.CollectFrom(Waypoint.Place("GBBHM"), kg: kgB)                 // first collection
-                .CollectFrom(Waypoint.Place("GBCOV"), TransportMode.Road, kg: kgC)  // second collection
+                .CollectFrom(Waypoint.Place("GBCVT"), TransportMode.Road, kg: kgC)  // second collection
                 .To(Waypoint.Port("GBFXT"), TransportMode.Road))                    // into the hub
 
         // Main carriage from the hub
@@ -47,8 +47,8 @@ public class MultiStopMovementTests
 
         legs.Select(leg => $"{leg.Kind} {leg.Run} {leg.From.Code}-{leg.To.Code} {leg.Mode} {leg.StopKg}").Should().Equal(
             "Pickup 1 GBMNC-GBFXT Road 450",
-            "Pickup 2 GBBHM-GBCOV Road 1200",
-            "Pickup 2 GBCOV-GBFXT Road 830",
+            "Pickup 2 GBBHM-GBCVT Road 1200",
+            "Pickup 2 GBCVT-GBFXT Road 830",
             "Main  GBFXT-CNSHA Sea ",
             "Delivery 1 CNSHA-CNSZX Road ",
             "Delivery 2 CNSHA-CNHGH Road ",
@@ -88,7 +88,7 @@ public class MultiStopMovementTests
             .FromPickups(
                 PickupRun.CollectFrom(Waypoint.Place("GBMNC")).To(Waypoint.Port("GBFXT"), TransportMode.Road),
                 PickupRun.CollectFrom(Waypoint.Place("GBBHM")).To(Waypoint.Port("GBFXT"), TransportMode.Road),
-                PickupRun.CollectFrom(Waypoint.Place("GBCOV")).To(Waypoint.Port("GBFXT"), TransportMode.Road))
+                PickupRun.CollectFrom(Waypoint.Place("GBCVT")).To(Waypoint.Port("GBFXT"), TransportMode.Road))
             .ThenTo(Waypoint.Port("CNSHA"), TransportMode.Sea)
             .DeliverTo(Waypoint.Place("CNSZX"), TransportMode.Road);
 
@@ -221,7 +221,7 @@ public class MultiStopMovementTests
     {
         var plan = MovementPlan
             .From(Waypoint.Place("GBBHM"))
-            .PickupTo(Waypoint.Place("GBCOV"), TransportMode.Road)
+            .PickupTo(Waypoint.Place("GBCVT"), TransportMode.Road)
             .PickupTo(Waypoint.Port("GBFXT"), TransportMode.Road)
             .ThenTo(Waypoint.Port("CNSHA"), TransportMode.Sea)
             .DeliverTo(Waypoint.Place("CNHGH"), TransportMode.Road)
@@ -282,9 +282,9 @@ public class MultiStopMovementTests
         {
             Legs =
             [
-                new MovementLeg("GBBHM", "GBCOV", TransportMode.Road, LegKind.Pickup) { Run = "A" },
+                new MovementLeg("GBBHM", "GBCVT", TransportMode.Road, LegKind.Pickup) { Run = "A" },
                 new MovementLeg("GBMNC", "GBFXT", TransportMode.Road, LegKind.Pickup) { Run = "B" },
-                new MovementLeg("GBCOV", "GBFXT", TransportMode.Road, LegKind.Pickup) { Run = "A" }
+                new MovementLeg("GBCVT", "GBFXT", TransportMode.Road, LegKind.Pickup) { Run = "A" }
             ]
         };
 
@@ -316,9 +316,9 @@ public class MultiStopMovementTests
         var plan = MovementPlan
             .FromPickups(
                 PickupRun.CollectFrom(Waypoint.Place("GBMNC"), kg: 300).To(Waypoint.Place("GBBHM"), TransportMode.Road),
-                PickupRun.CollectFrom(Waypoint.Place("GBLDS"), kg: 200).To(Waypoint.Place("GBBHM"), TransportMode.Road))
+                PickupRun.CollectFrom(Waypoint.Place("GBLBA"), kg: 200).To(Waypoint.Place("GBBHM"), TransportMode.Road))
             .DeliverToEach(
-                DeliveryRun.DropAt(Waypoint.Place("GBCOV"), TransportMode.Road, kg: 500));
+                DeliveryRun.DropAt(Waypoint.Place("GBCVT"), TransportMode.Road, kg: 500));
 
         var result = Calculate(plan);
 
@@ -349,8 +349,8 @@ public class MultiStopMovementTests
     {
         var legs = MovementParser.Parse("""
             Pickup[A] Place GBMNC to Port GBFXT Road 450 kg
-            Pickup[B] GBBHM to GBCOV Road 1,200 kg
-            Pickup[B] GBCOV to Port GBFXT Road 830.5 kg
+            Pickup[B] GBBHM to GBCVT Road 1,200 kg
+            Pickup[B] GBCVT to Port GBFXT Road 830.5 kg
             Port GBFXT to Port CNSHA Sea
             Delivery[1] CNSHA to CNSZX Road 1 TEU
             Delivery CNSHA to CNHGH Road 2 kg 0.5 TEU
@@ -373,5 +373,6 @@ public class MultiStopMovementTests
 
         text.Should().Contain("Pickup[2]").And.Contain("Delivery[1]").And.Contain("even_split");
         text.Should().Contain("Critical path  = legs ");
+        text.Should().Contain("Delivery[1] Road", "a long run label widens the Kind column instead of running into Mode");
     }
 }

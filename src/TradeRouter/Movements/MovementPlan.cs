@@ -69,9 +69,9 @@ public sealed class Waypoint
 ///         PickupRun.CollectFrom(Waypoint.Place("GBMNC"), kg: 450)
 ///             .To(Waypoint.Port("GBFXT"), TransportMode.Road),
 ///
-///         // Run 2: milk run, collects at GBBHM, then GBCOV, then to the hub
+///         // Run 2: milk run, collects at GBBHM, then GBCVT, then to the hub
 ///         PickupRun.CollectFrom(Waypoint.Place("GBBHM"), kg: 1200)                  // first collection
-///             .CollectFrom(Waypoint.Place("GBCOV"), TransportMode.Road, kg: 830)    // second collection
+///             .CollectFrom(Waypoint.Place("GBCVT"), TransportMode.Road, kg: 830)    // second collection
 ///             .To(Waypoint.Port("GBFXT"), TransportMode.Road))                      // into the hub
 ///
 ///     // Main carriage from the hub
