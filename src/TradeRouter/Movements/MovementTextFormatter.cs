@@ -18,13 +18,18 @@ internal static class MovementTextFormatter
         foreach (var leg in movement.Legs)
         {
             AppendInvariant(output,
-                $"{leg.Sequence,-4}{leg.Leg.Kind,-10}{leg.Leg.Mode,-6}{leg.From.Label,-7}{leg.To.Label,-7}{leg.Length,9:N0} {movement.Units}{leg.Feature.Properties.DistanceBasis,20}{leg.TransitHours,24:N1}{leg.Co2eGramsPerTonneKm,16:N1}{leg.Co2eKgPerTonne,16:N1}{FormatNullable(leg.Co2eKg),12}{leg.Co2eBasis,20}  {FormatPassages(leg.Feature.Properties.TraversedPassages)}");
+                $"{leg.Sequence,-4}{FormatKind(leg),-10}{leg.Leg.Mode,-6}{leg.From.Label,-7}{leg.To.Label,-7}{leg.Length,9:N0} {movement.Units}{leg.Feature.Properties.DistanceBasis,20}{leg.TransitHours,24:N1}{leg.Co2eGramsPerTonneKm,16:N1}{leg.Co2eKgPerTonne,16:N1}{FormatNullable(leg.Co2eKg),12}{leg.Co2eBasis,20}  {FormatPassages(leg.Feature.Properties.TraversedPassages)}");
         }
 
         AppendInvariant(output,
             $"{"Total",-34}{movement.TotalLength,9:N0} {movement.Units}{"",20}{movement.TotalTransitHours,24:N1}{"",16}{movement.TotalCo2eKgPerTonne,16:N1}{FormatNullable(movement.TotalCo2eKg),12}{"",20}  {FormatCargo(movement)}");
         AppendInvariant(output,
             $"Modelled minimum = {movement.TotalDurationHours:N1} h travel + {movement.TotalOperationalAllowanceHours:N1} h sea operations + {movement.TotalPortHours:N0} h port handling + {movement.TotalConnectionHours:N0} h connections{FormatRailAllowances(movement)} = {movement.TotalTransitHours:N1} h ({movement.TotalTransitHours / 24.0:N1} days)");
+        if (movement.CriticalPath.Count != movement.Legs.Count)
+        {
+            AppendInvariant(output,
+                $"{"Critical path",-14} = legs {string.Join(", ", movement.CriticalPath)}: the slowest pickup run, main carriage and the slowest delivery run");
+        }
         AppendFallbackWarnings(output, movement);
 
         if (includeExplanations)
@@ -59,6 +64,10 @@ internal static class MovementTextFormatter
     // that ReplaceLineEndings recognises (CR, LF, CRLF, NEL, LS, PS and FF) becomes one space, and trailing
     // whitespace is removed so a warning prints the same wherever it falls in the report.
     private static string ToSingleLine(string text) => text.ReplaceLineEndings(" ").TrimEnd();
+
+    // A leg of a named run shows the run after its kind, such as "Pickup[2]".
+    private static string FormatKind(LegResult leg) =>
+        leg.Run is null ? leg.Leg.Kind.ToString() : $"{leg.Leg.Kind}[{leg.Run}]";
 
     private static string FormatPassages(IReadOnlyList<string>? passages) =>
         passages is null or { Count: 0 }

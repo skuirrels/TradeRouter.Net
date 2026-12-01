@@ -27,6 +27,30 @@ public sealed class MovementLeg
     public AirCargoService AirService { get; }
 
     /// <summary>
+    /// Name of the pickup or delivery run the leg belongs to: one truck, or other vehicle, making one or more stops.
+    /// Pickup legs that share a run form one chain, such as a milk run collecting at several places; pickup runs with
+    /// different names each end where main carriage starts. Delivery runs mirror this, each starting where main
+    /// carriage ends. Legs without a name form a single run, as a single pickup or delivery always has. Main-carriage
+    /// legs cannot belong to a run. Names are compared ordinally.
+    /// </summary>
+    public string? Run { get; init; }
+
+    /// <summary>
+    /// Cargo weight in kilograms handled at this leg's stop: collected at <see cref="From"/> on a pickup leg, or
+    /// dropped at <see cref="To"/> on a delivery leg. The load on each leg of a run is worked out from its stops, so
+    /// it grows along a milk run and shrinks along a multi-drop. Stops without a weight share whatever is left of the
+    /// movement's total weight equally. Main-carriage legs take their cargo from the movement and cannot set it.
+    /// </summary>
+    public double? StopKg { get; init; }
+
+    /// <summary>
+    /// Container count in TEU handled at this leg's stop, for a full-container pickup or drop. Works like
+    /// <see cref="StopKg"/>, except that a stop without one carries no containers: the movement's TEU count is not
+    /// shared across stops, because collections and drops are usually loose cargo.
+    /// </summary>
+    public double? StopTeu { get; init; }
+
+    /// <summary>
     /// Initializes a new leg.
     /// </summary>
     public MovementLeg(
@@ -61,5 +85,7 @@ public sealed class MovementLeg
     }
 
     /// <inheritdoc />
-    public override string ToString() => $"{Kind} {From} to {To} {Mode}";
+    public override string ToString() => Run is null
+        ? $"{Kind} {From} to {To} {Mode}"
+        : $"{Kind}[{Run}] {From} to {To} {Mode}";
 }

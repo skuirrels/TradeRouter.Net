@@ -70,13 +70,73 @@ public sealed class LegResult
     /// </summary>
     public string? Co2eBasis => Feature.Properties.Co2eBasis;
 
-    internal LegResult(int sequence, MovementLeg leg, ResolvedLocation from, ResolvedLocation to, GeoJsonFeature feature)
+    /// <summary>Name of the pickup or delivery run the leg belongs to, or null when it has none.</summary>
+    public string? Run => Leg.Run;
+
+    /// <summary>
+    /// Cargo weight the leg was charged on, in kilograms: the load worked out from its run's stops, or the movement's
+    /// weight. Null when neither gives a weight.
+    /// </summary>
+    public double? CargoKg { get; }
+
+    /// <summary>Container count the leg was charged on, in TEU, or null when none applies.</summary>
+    public double? CargoTeu { get; }
+
+    internal LegResult(
+        int sequence,
+        MovementLeg leg,
+        ResolvedLocation from,
+        ResolvedLocation to,
+        GeoJsonFeature feature,
+        double? cargoKg = null,
+        double? cargoTeu = null)
     {
         Sequence = sequence;
         Leg = leg;
         From = from;
         To = to;
         Feature = feature;
+        CargoKg = cargoKg;
+        CargoTeu = cargoTeu;
+    }
+}
+
+/// <summary>
+/// Routed result for one pickup or delivery run: the legs one truck, or other vehicle, covers between the hub and its
+/// stops.
+/// </summary>
+public sealed class RunResult
+{
+    /// <summary><see cref="LegKind.Pickup"/> or <see cref="LegKind.Delivery"/>.</summary>
+    public LegKind Kind { get; }
+
+    /// <summary>The run's name, or null for the unnamed run.</summary>
+    public string? Name { get; }
+
+    /// <summary>The run's legs in travel order.</summary>
+    public IReadOnlyList<LegResult> Legs { get; }
+
+    /// <summary>Sum of the run's leg lengths.</summary>
+    public double Length { get; }
+
+    /// <summary>Modelled minimum hours for the run.</summary>
+    public double TransitHours { get; }
+
+    /// <summary>Sum of the run's leg CO2e per tonne of cargo, in kilograms.</summary>
+    public double Co2eKgPerTonne { get; }
+
+    /// <summary>Sum of the run's leg CO2e in kilograms, when its legs have a cargo weight or TEU count.</summary>
+    public double? Co2eKg { get; }
+
+    internal RunResult(LegKind kind, string? name, IReadOnlyList<LegResult> legs)
+    {
+        Kind = kind;
+        Name = name;
+        Legs = legs;
+        Length = legs.Sum(leg => leg.Length);
+        TransitHours = legs.Sum(leg => leg.TransitHours);
+        Co2eKgPerTonne = legs.Sum(leg => leg.Co2eKgPerTonne);
+        Co2eKg = legs.Any(leg => leg.Co2eKg.HasValue) ? legs.Sum(leg => leg.Co2eKg ?? 0.0) : null;
     }
 }
 
@@ -94,34 +154,51 @@ public sealed class MovementResult
     /// <summary>Sum of leg lengths.</summary>
     public double TotalLength { get; }
 
-    /// <summary>Sum of leg travelling hours.</summary>
+    /// <summary>Sum of leg travelling hours along <see cref="CriticalPath"/>.</summary>
     public double TotalDurationHours { get; }
 
-    /// <summary>Sum of port hours across sea legs.</summary>
+    /// <summary>Sum of port hours across sea legs along <see cref="CriticalPath"/>.</summary>
     public double TotalPortHours { get; }
 
-    /// <summary>Sum of sea-service operational allowances.</summary>
+    /// <summary>Sum of sea-service operational allowances along <see cref="CriticalPath"/>.</summary>
     public double TotalOperationalAllowanceHours { get; }
 
-    /// <summary>Sum of transshipment connection hours.</summary>
+    /// <summary>Sum of transshipment connection hours along <see cref="CriticalPath"/>.</summary>
     public double TotalConnectionHours { get; }
 
-    /// <summary>Sum of rail terminal hours.</summary>
+    /// <summary>Sum of rail terminal hours along <see cref="CriticalPath"/>.</summary>
     public double TotalRailTerminalHours { get; }
 
-    /// <summary>Sum of rail interchange hours.</summary>
+    /// <summary>Sum of rail interchange hours along <see cref="CriticalPath"/>.</summary>
     public double TotalRailInterchangeHours { get; }
 
-    /// <summary>Sum of rail border-crossing hours.</summary>
+    /// <summary>Sum of rail border-crossing hours along <see cref="CriticalPath"/>.</summary>
     public double TotalBorderHours { get; }
 
-    /// <summary>Modelled minimum hours across all legs.</summary>
+    /// <summary>
+    /// Modelled minimum hours for the movement: the slowest pickup run, then main carriage, then the slowest delivery
+    /// run. For a movement that is one chain of legs, this is the sum over every leg.
+    /// </summary>
     public double TotalTransitHours { get; }
+
+    /// <summary>
+    /// One-based sequences of the legs the time totals are taken along: every leg of a movement that is one chain,
+    /// otherwise the slowest pickup run, main carriage and the slowest delivery run.
+    /// </summary>
+    public IReadOnlyList<int> CriticalPath { get; }
+
+    /// <summary>The movement's pickup runs, then its delivery runs, in leg order.</summary>
+    public IReadOnlyList<RunResult> Runs { get; }
 
     /// <summary>Length per transport mode.</summary>
     public IReadOnlyDictionary<TransportMode, double> LengthByMode { get; }
 
-    /// <summary>Sum of leg CO2e per tonne of cargo, in kilograms.</summary>
+    /// <summary>
+    /// CO2e per tonne of cargo, in kilograms, along the highest-emitting path: the pickup run with the most CO2e per
+    /// tonne, then main carriage, then the delivery run with the most. A tonne of cargo travels only one pickup and one
+    /// delivery run, so the runs are not added together. For a movement that is one chain of legs, this is the sum
+    /// over every leg.
+    /// </summary>
     public double TotalCo2eKgPerTonne { get; }
 
     /// <summary>Cargo weight in tonnes, when stated on the request.</summary>
@@ -130,17 +207,58 @@ public sealed class MovementResult
     /// <summary>Container count in TEU, when stated on the request.</summary>
     public double? CargoTeu { get; }
 
-    /// <summary>Sum of leg CO2e in kilograms, when a cargo weight or TEU count is stated.</summary>
+    /// <summary>Sum of CO2e in kilograms over every leg, when a cargo weight or TEU count is stated.</summary>
     public double? TotalCo2eKg { get; }
 
-    internal MovementResult(IReadOnlyList<LegResult> legs, string units, double? cargoTonnes, double? cargoTeu)
+    internal MovementResult(
+        IReadOnlyList<LegResult> legs,
+        string units,
+        double? cargoTonnes,
+        double? cargoTeu,
+        MovementTopology topology)
     {
         Legs = legs;
         Units = units;
         CargoTonnes = cargoTonnes;
         CargoTeu = cargoTeu;
 
+        var runs = new List<RunResult>(topology.PickupRuns.Count + topology.DeliveryRuns.Count);
+        foreach (var run in topology.PickupRuns.Concat(topology.DeliveryRuns))
+            runs.Add(new RunResult(run.Kind, run.Name, run.Legs.Select(index => legs[index]).ToArray()));
+        Runs = runs;
+
+        // Time follows the slowest run on each side; CO2e per tonne follows the highest-emitting one. The first run
+        // wins a tie, so a movement that is one chain takes every leg in order.
+        var slowestPickup = Slowest(runs, LegKind.Pickup, run => run.TransitHours);
+        var slowestDelivery = Slowest(runs, LegKind.Delivery, run => run.TransitHours);
+        var critical = PathThrough(slowestPickup, slowestDelivery);
+        CriticalPath = critical.Select(leg => leg.Sequence).ToArray();
+
+        // Summed in leg order, as earlier releases did, so a chain's total is unchanged to the last digit.
+        double totalCo2ePerTonne = 0.0;
+        foreach (var leg in PathThrough(
+            Slowest(runs, LegKind.Pickup, run => run.Co2eKgPerTonne),
+            Slowest(runs, LegKind.Delivery, run => run.Co2eKgPerTonne)))
+        {
+            totalCo2ePerTonne += leg.Co2eKgPerTonne;
+        }
+
         double totalLength = 0.0;
+        double totalCo2eKg = 0.0;
+        bool anyAbsolute = false;
+        var byMode = new Dictionary<TransportMode, double>(4);
+        foreach (var leg in legs)
+        {
+            totalLength += leg.Length;
+            if (leg.Co2eKg.HasValue)
+            {
+                totalCo2eKg += leg.Co2eKg.Value;
+                anyAbsolute = true;
+            }
+            byMode.TryGetValue(leg.Leg.Mode, out double soFar);
+            byMode[leg.Leg.Mode] = soFar + leg.Length;
+        }
+
         double totalHours = 0.0;
         double totalPortHours = 0.0;
         double totalOperationalAllowanceHours = 0.0;
@@ -149,13 +267,8 @@ public sealed class MovementResult
         double totalRailInterchangeHours = 0.0;
         double totalBorderHours = 0.0;
         double totalTransitHours = 0.0;
-        double totalCo2ePerTonne = 0.0;
-        double totalCo2eKg = 0.0;
-        bool anyAbsolute = false;
-        var byMode = new Dictionary<TransportMode, double>(4);
-        foreach (var leg in legs)
+        foreach (var leg in critical)
         {
-            totalLength += leg.Length;
             totalHours += leg.DurationHours;
             totalPortHours += leg.PortHours;
             totalOperationalAllowanceHours += leg.OperationalAllowanceHours;
@@ -164,14 +277,6 @@ public sealed class MovementResult
             totalRailInterchangeHours += leg.RailInterchangeHours;
             totalBorderHours += leg.BorderHours;
             totalTransitHours += leg.TransitHours;
-            totalCo2ePerTonne += leg.Co2eKgPerTonne;
-            if (leg.Co2eKg.HasValue)
-            {
-                totalCo2eKg += leg.Co2eKg.Value;
-                anyAbsolute = true;
-            }
-            byMode.TryGetValue(leg.Leg.Mode, out double soFar);
-            byMode[leg.Leg.Mode] = soFar + leg.Length;
         }
 
         TotalLength = totalLength;
@@ -186,6 +291,27 @@ public sealed class MovementResult
         LengthByMode = byMode;
         TotalCo2eKgPerTonne = totalCo2ePerTonne;
         TotalCo2eKg = anyAbsolute ? totalCo2eKg : null;
+    }
+
+    /// <summary>The legs of a path through the movement: one pickup run, main carriage, then one delivery run.</summary>
+    private List<LegResult> PathThrough(RunResult? pickup, RunResult? delivery)
+    {
+        var path = new List<LegResult>(Legs.Count);
+        if (pickup is not null) path.AddRange(pickup.Legs);
+        path.AddRange(Legs.Where(leg => leg.Leg.Kind == LegKind.Main));
+        if (delivery is not null) path.AddRange(delivery.Legs);
+        return path;
+    }
+
+    private static RunResult? Slowest(List<RunResult> runs, LegKind kind, Func<RunResult, double> measure)
+    {
+        RunResult? best = null;
+        foreach (var run in runs)
+        {
+            if (run.Kind == kind && (best is null || measure(run) > measure(best)))
+                best = run;
+        }
+        return best;
     }
 
     /// <summary>

@@ -316,6 +316,9 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
         var resolvedByCode = new Dictionary<(string Code, Coordinate? Coordinate, string? Name), (ResolvedLocation, string?)>();
         var legResults = new List<LegResult>(request.Legs.Count);
         var seaPortCodes = CodesUsedOnlyAsSeaPorts(request);
+        var topology = MovementTopology.Build(request.Legs, nameof(request));
+        var legCargo = MovementCargo.Resolve(request, topology);
+        bool isChain = topology.PickupRuns.Count <= 1 && topology.DeliveryRuns.Count <= 1;
 
         for (int i = 0; i < request.Legs.Count; i++)
         {
@@ -327,14 +330,17 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
             ValidateWaypoint(sequence, "from", leg.FromKind, leg.Mode, from, request.AdditionalLocationFunctions);
             ValidateWaypoint(sequence, "to", leg.ToKind, leg.Mode, to, request.AdditionalLocationFunctions);
 
-            if (i > 0)
+            foreach (int p in topology.Predecessors[i])
             {
-                var prior = legResults[^1].To;
+                var prior = legResults[p].To;
                 if (Haversine.DistanceKm(prior.Coordinate, from.Coordinate) > SamePlaceKm)
                 {
                     throw new ArgumentException(
-                        $"Leg {sequence} starts at {from.Label}, but leg {sequence - 1} ends at {prior.Label}. " +
-                        "Movement legs must form one continuous chain.", nameof(request));
+                        $"Leg {sequence} starts at {from.Label}, but leg {p + 1} ends at {prior.Label}. " +
+                        (isChain || ReferenceEquals(topology.RunOf[p], topology.RunOf[i])
+                            ? "Movement legs must form one continuous chain."
+                            : "Every pickup run must end, and every delivery run start, where main carriage meets them."),
+                        nameof(request));
                 }
             }
 
@@ -376,7 +382,7 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
             feature.Properties.To = to.Label;
             feature.Properties.LocationWarning = fromWarning == toWarning ? fromWarning : Join(fromWarning, toWarning);
             bool isSea = leg.Mode == TransportMode.Sea;
-            bool followsSeaLeg = isSea && sequence > 1 && request.Legs[sequence - 2].Mode == TransportMode.Sea;
+            bool followsSeaLeg = isSea && topology.Predecessors[i].Any(p => request.Legs[p].Mode == TransportMode.Sea);
             feature.Properties.PortHours = isSea ? 2.0 * request.PortDwellHours : 0.0;
             if (isSea)
             {
@@ -418,27 +424,69 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
                 + feature.Properties.ConnectionHours
                 + railAllowanceHours;
             bool northAmericanRail = leg.Mode == TransportMode.Rail && IsNorthAmericanRail(from, to, request);
-            ApplyEmissions(feature, leg, units, request, northAmericanRail);
+            var cargo = legCargo[i];
+            // Movement cargo is passed as stated, so a chain's figures are unchanged to the last digit.
+            double? cargoTonnes = cargo.FromMovement ? request.CargoTonnes : cargo.Kg / 1000.0;
+            ApplyEmissions(feature, leg, units, request.Emissions, cargoTonnes, cargo.Teu, northAmericanRail);
+            if (cargo.EvenSplit && feature.Properties.Co2eKg.HasValue)
+                feature.Properties.Co2eBasis = "even_split";
+            feature.Properties.Run = leg.Run;
+            if (!cargo.FromMovement)
+            {
+                feature.Properties.CargoKg = cargo.Kg;
+                feature.Properties.CargoTeu = cargo.Teu;
+            }
 
-            legResults.Add(new LegResult(sequence, leg, from, to, feature));
+            legResults.Add(new LegResult(sequence, leg, from, to, feature, cargo.Kg, cargo.Teu));
         }
 
-        return new MovementResult(legResults, units.ToUnitString(), request.CargoTonnes, request.CargoTeu);
+        CheckRunsMeet(topology, legResults);
+        return new MovementResult(legResults, units.ToUnitString(), request.CargoTonnes, request.CargoTeu, topology);
+    }
+
+    /// <summary>
+    /// Checks that pickup runs with no main carriage or delivery after them all end at one place, and that delivery
+    /// runs with nothing before them all start at one place. Elsewhere each run is checked against the legs it joins.
+    /// </summary>
+    private static void CheckRunsMeet(MovementTopology topology, List<LegResult> legResults)
+    {
+        if (topology.MainLegs.Count == 0 && topology.DeliveryRuns.Count == 0)
+            CheckSamePlace(topology.PickupRuns.Select(run => legResults[run.Legs[^1]]).ToArray(), end: true);
+        if (topology.MainLegs.Count == 0 && topology.PickupRuns.Count == 0)
+            CheckSamePlace(topology.DeliveryRuns.Select(run => legResults[run.Legs[0]]).ToArray(), end: false);
+
+        static void CheckSamePlace(LegResult[] legs, bool end)
+        {
+            for (int j = 1; j < legs.Length; j++)
+            {
+                var first = end ? legs[0].To : legs[0].From;
+                var other = end ? legs[j].To : legs[j].From;
+                if (Haversine.DistanceKm(first.Coordinate, other.Coordinate) > SamePlaceKm)
+                {
+                    throw new ArgumentException(
+                        end
+                            ? $"Leg {legs[j].Sequence} ends at {other.Label}, but leg {legs[0].Sequence} ends at {first.Label}. Every pickup run must end at the same place."
+                            : $"Leg {legs[j].Sequence} starts at {other.Label}, but leg {legs[0].Sequence} starts at {first.Label}. Every delivery run must start at the same place.",
+                        "request");
+                }
+            }
+        }
     }
 
     /// <summary>
     /// Stamps the leg with its GLEC-style CO2e figures: intensity in g per tonne-km, kg per tonne of cargo for
-    /// the leg, and absolute kg when the request states a cargo weight. Length is converted to kilometres first.
+    /// the leg, and absolute kg when the leg has a cargo weight or TEU count. Length is converted to kilometres first.
     /// </summary>
     private static void ApplyEmissions(
         GeoJsonFeature feature,
         MovementLeg leg,
         DistanceUnit units,
-        MovementRequest request,
+        EmissionFactors factors,
+        double? cargoTonnes,
+        double? cargoTeu,
         bool northAmericanRail)
     {
         var mode = leg.Mode;
-        var factors = request.Emissions;
         double lengthKm = feature.Properties.Length / (units.GetConversionFactorFromMeters() * 1000.0);
         double gramsPerTonneKm = northAmericanRail
             ? factors.RailNorthAmericaGramsPerTonneKm
@@ -449,11 +497,11 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
         feature.Properties.Co2eGramsPerTonneKm = gramsPerTonneKm;
         feature.Properties.Co2eKgPerTonne = kgPerTonne;
 
-        if (mode == TransportMode.Sea && request.CargoTeu.HasValue)
+        if (mode == TransportMode.Sea && cargoTeu.HasValue)
         {
             // Sea legs are charged per container when a TEU count is known: a light box still moves a whole slot.
             feature.Properties.Co2eGramsPerTeuKm = factors.SeaGramsPerTeuKm;
-            feature.Properties.Co2eKg = factors.SeaGramsPerTeuKm * request.CargoTeu.Value * lengthKm / 1000.0;
+            feature.Properties.Co2eKg = factors.SeaGramsPerTeuKm * cargoTeu.Value * lengthKm / 1000.0;
             feature.Properties.Co2eBasis = "teu";
             return;
         }
@@ -462,18 +510,18 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
         // whole truck or wagon slot, and the per-tonne default factors assume an average load, so these legs are
         // charged on at least the GLEC average weight per TEU. The stated weight is used only when it exceeds that.
         // Air is not containerised in TEU terms and keeps the stated weight.
-        double? containerTonnes = request.CargoTeu.HasValue && mode is TransportMode.Road or TransportMode.Rail
-            ? request.CargoTeu.Value * factors.AverageTonnesPerTeu
+        double? containerTonnes = cargoTeu.HasValue && mode is TransportMode.Road or TransportMode.Rail
+            ? cargoTeu.Value * factors.AverageTonnesPerTeu
             : null;
 
-        if (request.CargoTonnes.HasValue && !(containerTonnes > request.CargoTonnes.Value))
+        if (cargoTonnes.HasValue && !(containerTonnes > cargoTonnes.Value))
         {
-            feature.Properties.Co2eKg = kgPerTonne * request.CargoTonnes.Value;
+            feature.Properties.Co2eKg = kgPerTonne * cargoTonnes.Value;
             feature.Properties.Co2eBasis = "tonnes";
         }
-        else if (request.CargoTeu.HasValue)
+        else if (cargoTeu.HasValue)
         {
-            feature.Properties.Co2eKg = kgPerTonne * request.CargoTeu.Value * factors.AverageTonnesPerTeu;
+            feature.Properties.Co2eKg = kgPerTonne * cargoTeu.Value * factors.AverageTonnesPerTeu;
             feature.Properties.Co2eBasis = "teu_average_weight";
         }
 
@@ -481,8 +529,8 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
         // charged per TEU. Then co2e_kg = co2e_g_per_teu_km × TEU × km / 1000 on every containerised leg, as at sea.
         if (containerTonnes.HasValue)
         {
-            double chargedTonnes = Math.Max(containerTonnes.Value, request.CargoTonnes ?? 0.0);
-            feature.Properties.Co2eGramsPerTeuKm = gramsPerTonneKm * chargedTonnes / request.CargoTeu!.Value;
+            double chargedTonnes = Math.Max(containerTonnes.Value, cargoTonnes ?? 0.0);
+            feature.Properties.Co2eGramsPerTeuKm = gramsPerTonneKm * chargedTonnes / cargoTeu!.Value;
         }
     }
 
@@ -1479,11 +1527,10 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
                 throw new ArgumentException($"Movement leg {i + 1} has an unknown transport mode.", nameof(request));
             if (!Enum.IsDefined(leg.Kind) || !Enum.IsDefined(leg.FromKind) || !Enum.IsDefined(leg.ToKind))
                 throw new ArgumentException($"Movement leg {i + 1} has an unknown leg or waypoint kind.", nameof(request));
-            if (request.Legs.Count > 1 && leg.Kind == LegKind.Pickup && i != 0)
-                throw new ArgumentException($"Pickup leg {i + 1} must be the first leg.", nameof(request));
-            if (request.Legs.Count > 1 && leg.Kind == LegKind.Delivery && i != request.Legs.Count - 1)
-                throw new ArgumentException($"Delivery leg {i + 1} must be the last leg.", nameof(request));
         }
+
+        // Pickup legs come first and delivery legs last, each run's legs together. Throws when they do not.
+        MovementTopology.Build(request.Legs, nameof(request));
 
         foreach (var (code, coordinate) in request.Coordinates)
         {

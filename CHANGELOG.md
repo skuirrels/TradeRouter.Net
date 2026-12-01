@@ -2,6 +2,19 @@
 
 All notable changes to TradeRouter.Net are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A movement can have several pickups and several deliveries. `MovementPlan.FromPickups` takes one `PickupRun` per truck, each collecting at one or more stops with `CollectFrom` and ending at the hub with `To`; `DeliverToEach` takes one `DeliveryRun` per truck, each dropping at one or more stops with `DropAt`. A run with several stops is a milk run or a multi-drop. Calling `PickupTo` or `DeliverTo` again builds a single milk run or multi-drop. `MovementLeg` gains `Run`, `StopKg` and `StopTeu` for code that builds legs directly, and the text form accepts `Pickup[A] GBMNC to Port GBFXT Road 450 kg`.
+- Each leg's CO2e is charged on its own load, worked out from the cargo collected or dropped at each stop. Stops without a weight share whatever is left of the movement's weight equally and report `co2e_basis` `even_split`. Stop weights above the movement's weight, or deliveries above what main carriage brought, throw an `ArgumentException`.
+- `MovementResult.Runs` reports each run's length, time and CO2e, and `MovementResult.CriticalPath` lists the legs the time totals follow: the slowest pickup run, main carriage and the slowest delivery run. `LegResult` gains `Run`, `CargoKg` and `CargoTeu`; leg features gain `run`, `cargo_kg` and `cargo_teu` on run legs only. `ToText()` shows the run after the kind and names the critical path.
+- Both packages run .NET package validation against 2.18.0, so `dotnet pack` fails on a breaking change to the public API.
+
+### Changed
+
+- Movements that are one chain of legs route, time and charge exactly as before, and their JSON is unchanged. Request validation is looser: a second pickup leg, or a delivery leg that is not the last, is accepted when it forms a run, and the errors for legs out of order now read "Pickup leg 3 must come before every main-carriage and delivery leg" and "Delivery leg 1 must come after every pickup and main-carriage leg". `DeliverTo` no longer closes a plan to a further `DeliverTo`.
+
 ## [2.18.0] - 2026-11-24
 
 ### Added

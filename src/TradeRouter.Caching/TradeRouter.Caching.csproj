@@ -10,6 +10,9 @@
     <PackageId>TradeRouter.Net.Caching</PackageId>
     <Description>Caching for TradeRouter.Net road-route providers, stored through any IDistributedCache such as Redis, SQL Server or PostgreSQL, or through your own store.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Pack fails on any breaking change to the public API against the last release. Raise the baseline after each release. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>2.18.0</PackageValidationBaselineVersion>
     <PackageTags>routing;road;cache;osrm;distributed-cache;redis;postgresql</PackageTags>
   </PropertyGroup>
 
