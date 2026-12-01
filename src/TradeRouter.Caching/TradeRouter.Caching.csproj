@@ -12,7 +12,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Pack fails on any breaking change to the public API against the last release. Raise the baseline after each release. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>2.18.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>2.19.0</PackageValidationBaselineVersion>
     <PackageTags>routing;road;cache;osrm;distributed-cache;redis;postgresql</PackageTags>
   </PropertyGroup>
 
