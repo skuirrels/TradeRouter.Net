@@ -64,6 +64,107 @@ CO2e per tonne = rate × leg distance: kg of CO2e for each tonne of cargo carrie
 CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs
 ```
 
+### Separate pickups and deliveries
+
+Three trucks collect from three shippers and bring the cargo to Felixstowe, where it is consolidated into one 20-foot container for Shanghai. Two trucks then deliver it to two consignees. Each `PickupRun` and each `DeliveryRun` is one truck. Each leg's CO2e is charged on the weight that truck carries, not on the whole shipment. [Several pickups and deliveries](#several-pickups-and-deliveries) covers the rules.
+
+```csharp
+var plan = MovementPlan
+    .FromPickups(
+        // Run 1: truck 1 collects 450 kg at GBMNC, straight to the hub
+        PickupRun.CollectFrom(Waypoint.Place("GBMNC"), kg: 450)
+            .To(Waypoint.Port("GBFXT"), TransportMode.Road),
+
+        // Run 2: truck 2 collects 1,200 kg at GBBHM, straight to the hub
+        PickupRun.CollectFrom(Waypoint.Place("GBBHM"), kg: 1200)
+            .To(Waypoint.Port("GBFXT"), TransportMode.Road),
+
+        // Run 3: truck 3 collects 830 kg at GBCVT, straight to the hub
+        PickupRun.CollectFrom(Waypoint.Place("GBCVT"), kg: 830)
+            .To(Waypoint.Port("GBFXT"), TransportMode.Road))
+
+    // Main carriage: consolidated into one 20-foot container at the hub
+    .ThenTo(Waypoint.Port("CNSHA"), TransportMode.Sea)
+
+    .DeliverToEach(
+        // Run 1: truck 1 drops 1,650 kg at CNHGH
+        DeliveryRun.DropAt(Waypoint.Place("CNHGH"), TransportMode.Road, kg: 1650),
+
+        // Run 2: truck 2 drops 830 kg at CNNKG
+        DeliveryRun.DropAt(Waypoint.Place("CNNKG"), TransportMode.Road, kg: 830));
+
+var movement = TradeRoutes.CalculateMovement(plan, cargoTeu: 1.0);
+
+Console.WriteLine(movement.ToText());
+```
+
+The trucks on each side run at the same time, so the modelled minimum follows the critical path: the slowest pickup, the sea leg and the slowest delivery. Distance and CO2e count every leg.
+
+```text
+Leg Kind        Mode  From   To      Distance       Distance basis   Modelled transit time       CO2e rate  CO2e per tonne  CO2e total               Basis  Choke points
+                                                                                     hours      g per t-km  kg per t cargo          kg
+1   Pickup[1]   Road  GBMNC  GBFXT        378 km   circuity_estimate                     6.3           125.0            47.2          21              tonnes
+2   Pickup[2]   Road  GBBHM  GBFXT        260 km   circuity_estimate                     4.3           125.0            32.5          39              tonnes
+3   Pickup[3]   Road  GBCVT  GBFXT        241 km   circuity_estimate                     4.0           125.0            30.1          25              tonnes
+4   Main        Sea   GBFXT  CNSHA     19,497 km    maritime_network                 1,120.5             7.3           143.1       1,431                 teu
+5   Delivery[1] Road  CNSHA  CNHGH        215 km   circuity_estimate                     3.6           125.0            26.9          44              tonnes
+6   Delivery[2] Road  CNSHA  CNNKG        323 km   circuity_estimate                     5.4           125.0            40.4          34              tonnes
+Total                                  20,914 km                                     1,132.2                           230.7       1,594                      for 1 TEU
+Modelled minimum = 669.6 h travel + 414.5 h sea operations + 48 h port handling + 0 h connections = 1,132.2 h (47.2 days)
+Critical path  = legs 1, 4, 6: the slowest pickup run, main carriage and the slowest delivery run
+Distance basis = maritime_network/road_network are network routes; circuity_estimate is a planning estimate; great_circle is straight-line
+Timing         = planning lower bound from configured assumptions; excludes carrier schedules, customs and disruption
+CO2e rate      = grams of CO2e emitted moving 1 tonne 1 km (configured factor for the mode)
+CO2e per tonne = rate × leg distance: kg of CO2e for each tonne of cargo carried over the leg
+CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs; pickup and delivery runs are charged on the load each leg carries
+```
+
+### Milk run and multi-drop
+
+The same cargo, but one truck collects from all three shippers in turn and one truck makes both drops. Chaining `CollectFrom` or `DropAt` within one run means the same truck making another stop.
+
+```csharp
+var plan = MovementPlan
+    .FromPickups(
+        // Run 1: one truck collects at GBMNC, then GBBHM, then GBCVT, then to the hub
+        PickupRun.CollectFrom(Waypoint.Place("GBMNC"), kg: 450)                    // first collection
+            .CollectFrom(Waypoint.Place("GBBHM"), TransportMode.Road, kg: 1200)    // second collection
+            .CollectFrom(Waypoint.Place("GBCVT"), TransportMode.Road, kg: 830)     // third collection
+            .To(Waypoint.Port("GBFXT"), TransportMode.Road))                       // into the hub
+
+    // Main carriage from the hub
+    .ThenTo(Waypoint.Port("CNSHA"), TransportMode.Sea)
+
+    .DeliverToEach(
+        // Run 1: one truck drops 1,650 kg at CNHGH, then 830 kg at CNNGB
+        DeliveryRun.DropAt(Waypoint.Place("CNHGH"), TransportMode.Road, kg: 1650)  // first drop
+                   .DropAt(Waypoint.Place("CNNGB"), TransportMode.Road, kg: 830)); // second drop
+
+var movement = TradeRoutes.CalculateMovement(plan, cargoTeu: 1.0);
+
+Console.WriteLine(movement.ToText());
+```
+
+The load grows along the milk run, 450 kg, then 1,650 kg, then 2,480 kg into Felixstowe, and shrinks along the multi-drop, so each leg is charged on what is on the truck at the time. With one run on each side, every leg is on the critical path.
+
+```text
+Leg Kind        Mode  From   To      Distance       Distance basis   Modelled transit time       CO2e rate  CO2e per tonne  CO2e total               Basis  Choke points
+                                                                                     hours      g per t-km  kg per t cargo          kg
+1   Pickup[1]   Road  GBMNC  GBBHM        185 km   circuity_estimate                     3.1           125.0            23.2          10              tonnes
+2   Pickup[1]   Road  GBBHM  GBCVT         22 km   circuity_estimate                     0.4           125.0             2.8           5              tonnes
+3   Pickup[1]   Road  GBCVT  GBFXT        241 km   circuity_estimate                     4.0           125.0            30.1          75              tonnes
+4   Main        Sea   GBFXT  CNSHA     19,497 km    maritime_network                 1,120.5             7.3           143.1       1,431                 teu
+5   Delivery[1] Road  CNSHA  CNHGH        215 km   circuity_estimate                     3.6           125.0            26.9          67              tonnes
+6   Delivery[1] Road  CNHGH  CNNGB        145 km   circuity_estimate                     2.4           125.0            18.2          15              tonnes
+Total                                  20,305 km                                     1,134.0                           244.2       1,602                      for 1 TEU
+Modelled minimum = 671.4 h travel + 414.5 h sea operations + 48 h port handling + 0 h connections = 1,134.0 h (47.2 days)
+Distance basis = maritime_network/road_network are network routes; circuity_estimate is a planning estimate; great_circle is straight-line
+Timing         = planning lower bound from configured assumptions; excludes carrier schedules, customs and disruption
+CO2e rate      = grams of CO2e emitted moving 1 tonne 1 km (configured factor for the mode)
+CO2e per tonne = rate × leg distance: kg of CO2e for each tonne of cargo carried over the leg
+CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs; pickup and delivery runs are charged on the load each leg carries
+```
+
 ### Sea and rail movement
 
 Ship a heavy 40-foot container from Shanghai to Hamburg, forward it by rail to Prague and deliver it by road to Plzeň. A rail leg's endpoints must be UN/LOCODEs recorded as rail terminals or multimodal facilities; `Waypoint.Station` declares the rail role and the plan is rejected if the code list disagrees. [Rail routing](#rail-routing) covers under-recorded terminals and supplied track distances.
@@ -378,7 +479,7 @@ var routes = TradeRouterEngine.Default.CalculateRoutes(TradeRoutes.Locate("BEBRU
 
 ### Multi-leg movements
 
-A `MovementPlan` builds a continuous route from typed waypoints and transport modes. Each destination automatically becomes the next leg's origin, so intermediate UN/LOCODEs are stated once. Declared waypoint types and sea, rail and air modes are checked against known UN/LOCODE functions. Pickup and delivery ordering is enforced while the plan is built. Sea legs are routed on the maritime lane network. Road legs use an optional road-network provider or a labelled built-in estimate. Rail legs use a supplied rail route when one is given, otherwise the embedded North American rail network when both ends are near it; other rail legs and air legs use great-circle distance. None of the non-sea modes touches maritime lane points, choke points or sea areas. Default assumed speeds are 60, 80 and 800 km/h for road, rail and air.
+A `MovementPlan` builds a continuous route from typed waypoints and transport modes. Each destination automatically becomes the next leg's origin, so intermediate UN/LOCODEs are stated once. Declared waypoint types and sea, rail and air modes are checked against known UN/LOCODE functions. Pickup and delivery ordering is enforced while the plan is built, and a movement can have [several pickups and deliveries](#several-pickups-and-deliveries). Sea legs are routed on the maritime lane network. Road legs use an optional road-network provider or a labelled built-in estimate. Rail legs use a supplied rail route when one is given, otherwise the embedded North American rail network when both ends are near it; other rail legs and air legs use great-circle distance. None of the non-sea modes touches maritime lane points, choke points or sea areas. Default assumed speeds are 60, 80 and 800 km/h for road, rail and air.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/skuirrels/TradeRouter.Net/main/docs/diagrams/movement-flow.svg" alt="TradeRouter.Net movement flow: a typed MovementPlan builds continuous legs, resolves each leg's locations, routes sea legs on Marnet, resolves road distance from a road provider or fallback estimate, routes North American rail legs on the NARN rail network, and measures other rail legs and air legs by great-circle distance" width="70%">
@@ -423,6 +524,66 @@ Coordinates of exactly (0, 0) are what many systems store when no position was c
 A road or rail leg whose two ends are the same place is exactly 0 km, with `distance_basis` `great_circle` and no `distance_warning`. Nothing is routed or estimated, so no road-network provider is called. A supplied route for the leg still takes precedence.
 
 Each resolved location reports its `Source`. UNECE provides coordinates for 92,693 of the 116,022 embedded codes, 8,177 of them from codes added from the UNECE 2025-1 release. The single [coordinate supplement](https://github.com/skuirrels/TradeRouter.Net/blob/main/src/TradeRouter/Data/unlocode-supplement.json.gz) supplies 20,850 more: 43 hand-reviewed entries, 17,753 GeoNames entries selected through explicit UN/LOCODE links with matching country and place name or recorded alternate name, 414 sea ports placed from the World Port Index, Wikidata and GeoNames, 1,143 airports placed from OurAirports by their IATA code, country and name, 13 reviewed corrections of GeoNames links that named a namesake, and 1,484 codes placed add-only from a November 2026 GeoNames snapshot and Wikidata, each confirmed in its UNECE subdivision where it has one. Every entry records its source, and GeoNames entries include their geonameId. The supplement fills codes UNECE publishes without coordinates, and 166 reviewed rows replace UNECE coordinates shown to be wrong: 147 that fall far outside their country and 19 that disagree with the port list by more than 50 km where the code's own World Port Index or GeoNames record sides with the port list. The remaining 2,479 codes have no verified position in these sources; see the [review list](https://github.com/skuirrels/TradeRouter.Net/blob/main/docs/unlocode-unresolved.csv). Codes that neither list can place still need a caller coordinate or resolver, and the error for one names the place and its functions. An unknown code throws an `ArgumentException` naming the code rather than guessing. Some port codes occur more than once in the upstream list. Resolution chooses between them as a code-only route does; on `PortDatabase`, code-only `GetByCode` throws when ambiguous, `GetByCodeCandidates` returns every record, and `GetByCode(code, near)` disambiguates geographically.
+
+#### Several pickups and deliveries
+
+A movement can collect from several places and deliver to several places. Each truck, or other vehicle, is a run. `MovementPlan.FromPickups` takes one `PickupRun` per truck, and every run ends at the same hub, where main carriage starts. `DeliverToEach` takes one `DeliveryRun` per truck, and every run starts where main carriage ends. A run with one stop is a direct collection or delivery; a run with several stops is a milk run or a multi-drop, visiting them in the order given.
+
+```csharp
+var plan = MovementPlan
+    .FromPickups(
+        // Run 1: single collection of 450 kg, GBMNC straight to the hub
+        PickupRun.CollectFrom(Waypoint.Place("GBMNC"), kg: 450)
+            .To(Waypoint.Port("GBFXT"), TransportMode.Road),
+
+        // Run 2: milk run, collects 1,200 kg at GBBHM, then 830 kg at GBCVT, then to the hub
+        PickupRun.CollectFrom(Waypoint.Place("GBBHM"), kg: 1200)                  // first collection
+            .CollectFrom(Waypoint.Place("GBCVT"), TransportMode.Road, kg: 830)    // second collection
+            .To(Waypoint.Port("GBFXT"), TransportMode.Road))                      // into the hub
+
+    // Main carriage from the hub
+    .ThenTo(Waypoint.Port("CNSHA"), TransportMode.Sea)
+
+    .DeliverToEach(
+        // Run 1: single drop, CNSHA straight to CNSZX
+        DeliveryRun.DropAt(Waypoint.Place("CNSZX"), TransportMode.Road),
+
+        // Run 2: multi-drop, CNSHA to CNHGH, then on to CNNGB
+        DeliveryRun.DropAt(Waypoint.Place("CNHGH"), TransportMode.Road)       // first drop
+                   .DropAt(Waypoint.Place("CNNGB"), TransportMode.Road));     // second drop
+
+var movement = TradeRoutes.CalculateMovement(plan);
+```
+
+The plan has one leg per stop. Runs are named `1`, `2` and so on in the order given:
+
+| Leg | Kind | Run | From | To | Load |
+|---|---|---|---|---|---|
+| 1 | Pickup | 1 | GBMNC | GBFXT | 450 kg |
+| 2 | Pickup | 2 | GBBHM | GBCVT | 1,200 kg |
+| 3 | Pickup | 2 | GBCVT | GBFXT | 2,030 kg |
+| 4 | Main | | GBFXT | CNSHA | 2,480 kg |
+| 5 | Delivery | 1 | CNSHA | CNSZX | 827 kg, an equal share |
+| 6 | Delivery | 2 | CNSHA | CNHGH | 1,653 kg, two equal shares |
+| 7 | Delivery | 2 | CNHGH | CNNGB | 827 kg, an equal share |
+
+Calling `PickupTo` more than once before any other leg, or `DeliverTo` more than once at the end, builds a single milk run or multi-drop without the run types. A plan built only with `From`, `PickupTo`, `ThenTo` and `DeliverTo` once each routes exactly as before.
+
+**Cargo and CO2e.** `kg:` on a stop is the weight collected or dropped there, and `teu:` marks a full-container pickup or drop. The load on each leg follows from its run's stops, so it grows along a milk run and shrinks along a multi-drop, and each leg's CO2e is charged on its own load. Main carriage carries the movement's `CargoTonnes` and `CargoTeu`; without them, it carries everything collected. Stops without a weight share whatever is left of the movement's weight equally, and those legs report `co2e_basis` `even_split`. With only a total weight, three separate pickups each carry a third rather than the whole shipment, so the pickup weight is not counted three times. Stop weights that add up to more than the movement's weight, or that leave nothing for the stops without one, or deliveries that add up to more than main carriage brought, throw an `ArgumentException`, as does a side where some stops have a weight and others do not with no total to share. With no stop weights and no movement cargo at all, legs report CO2e per tonne only, as before. The movement's TEU count is never shared across stops, because collections and drops are usually loose cargo. A single pickup or delivery without stop cargo is charged on the movement's cargo, as before.
+
+**Time.** Runs on one side happen at the same time, so `TotalTransitHours` and the time components are taken along `CriticalPath`: the slowest pickup run, main carriage, then the slowest delivery run. Distance, `LengthByMode` and `TotalCo2eKg` add up every leg. A tonne of cargo travels only one pickup and one delivery run, so `TotalCo2eKgPerTonne` follows the highest-emitting run on each side. `MovementResult.Runs` gives each run's length, time and CO2e. For a movement that is one chain of legs, every total is the same as before.
+
+**Output.** Run legs carry `run`, and legs whose load came from their run carry `cargo_kg` and, for containers, `cargo_teu`. `LegResult.Run`, `CargoKg` and `CargoTeu` return the same. `ToText()` shows the run after the kind, such as `Pickup[2]`, and names the critical path. Code that builds `MovementLeg`s directly sets `Run`, `StopKg` and `StopTeu`; legs of a run must be consecutive, pickups first and deliveries last. The text form takes a run label and stop cargo, weight and TEU in either order:
+
+```text
+Pickup[1] Place GBMNC to Port GBFXT Road 450 kg
+Pickup[2] Place GBBHM to Place GBCVT Road 1,200 kg
+Pickup[2] Place GBCVT to Port GBFXT Road 830 kg
+Port GBFXT to Port CNSHA Sea
+Delivery[1] Port CNSHA to Place CNSZX Road
+Delivery[2] Port CNSHA to Place CNHGH Road
+Delivery[2] Place CNHGH to Place CNNGB Road
+```
 
 ### Road routing
 

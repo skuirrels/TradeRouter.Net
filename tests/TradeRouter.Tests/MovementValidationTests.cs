@@ -26,8 +26,13 @@ public class MovementValidationTests
         ["unknown leg mode"] = r => r.Legs[1] = new MovementLeg(Location.FromCoordinate(Quay), Location.FromCoordinate(FarQuay), (TransportMode)99),
         ["unknown leg kind"] = r => r.Legs[1] = new MovementLeg(Location.FromCoordinate(Quay), Location.FromCoordinate(FarQuay), TransportMode.Sea, (LegKind)99),
         ["unknown waypoint kind"] = r => r.Legs[1] = new MovementLeg(Location.FromCoordinate(Quay), Location.FromCoordinate(FarQuay), TransportMode.Sea, fromKind: (WaypointKind)99),
-        ["pickup not first"] = r => r.Legs[1] = new MovementLeg(Location.FromCoordinate(Quay), Location.FromCoordinate(FarQuay), TransportMode.Sea, LegKind.Pickup),
-        ["delivery not last"] = r => r.Legs[1] = new MovementLeg(Location.FromCoordinate(Quay), Location.FromCoordinate(FarQuay), TransportMode.Sea, LegKind.Delivery),
+        ["pickup after main carriage"] = r => r.Legs[2] = new MovementLeg(Location.FromCoordinate(FarQuay), Location.FromCoordinate(Warehouse), TransportMode.Road, LegKind.Pickup),
+        ["delivery before main carriage"] = r => r.Legs[0] = new MovementLeg(Location.FromCoordinate(Inland), Location.FromCoordinate(Quay), TransportMode.Road, LegKind.Delivery),
+        ["run on main carriage"] = r => r.Legs[1] = new MovementLeg(Location.FromCoordinate(Quay), Location.FromCoordinate(FarQuay), TransportMode.Sea) { Run = "A" },
+        ["stop cargo on main carriage"] = r => r.Legs[1] = new MovementLeg(Location.FromCoordinate(Quay), Location.FromCoordinate(FarQuay), TransportMode.Sea) { StopKg = 10 },
+        ["blank run name"] = r => r.Legs[0] = new MovementLeg(Location.FromCoordinate(Inland), Location.FromCoordinate(Quay), TransportMode.Road, LegKind.Pickup) { Run = " " },
+        ["zero stop weight"] = r => r.Legs[0] = new MovementLeg(Location.FromCoordinate(Inland), Location.FromCoordinate(Quay), TransportMode.Road, LegKind.Pickup) { StopKg = 0 },
+        ["NaN stop TEU"] = r => r.Legs[2] = new MovementLeg(Location.FromCoordinate(FarQuay), Location.FromCoordinate(Warehouse), TransportMode.Road, LegKind.Delivery) { StopTeu = double.NaN },
         ["blank coordinate key"] = r => r.Coordinates[" "] = Inland,
         ["invalid coordinate value"] = r => r.Coordinates["XXAAA"] = new Coordinate(0, 95),
         ["override sequence zero"] = r => r.RoadRouteOverrides[0] = new SuppliedRoute { DistanceKm = 10 },
@@ -56,8 +61,13 @@ public class MovementValidationTests
     [InlineData("unknown leg mode", "Movement leg 2 has an unknown transport mode.*")]
     [InlineData("unknown leg kind", "Movement leg 2 has an unknown leg or waypoint kind.*")]
     [InlineData("unknown waypoint kind", "Movement leg 2 has an unknown leg or waypoint kind.*")]
-    [InlineData("pickup not first", "Pickup leg 2 must be the first leg.*")]
-    [InlineData("delivery not last", "Delivery leg 2 must be the last leg.*")]
+    [InlineData("pickup after main carriage", "Pickup leg 3 must come before every main-carriage and delivery leg.*")]
+    [InlineData("delivery before main carriage", "Delivery leg 1 must come after every pickup and main-carriage leg.*")]
+    [InlineData("run on main carriage", "Main-carriage leg 2 cannot belong to a run*")]
+    [InlineData("stop cargo on main carriage", "Main-carriage leg 2 cannot carry stop cargo*")]
+    [InlineData("blank run name", "Movement leg 1 has a blank run name.*")]
+    [InlineData("zero stop weight", "Stop weight on movement leg 1 must be finite and positive.*")]
+    [InlineData("NaN stop TEU", "Stop TEU count on movement leg 3 must be finite and positive.*")]
     [InlineData("blank coordinate key", "Movement coordinate keys cannot be blank.*")]
     [InlineData("invalid coordinate value", "Latitude must be between -90 and 90 degrees.*")]
     [InlineData("override sequence zero", "Road route override sequence 0 is outside the movement's leg range.*")]

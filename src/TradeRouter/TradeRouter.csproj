@@ -10,6 +10,9 @@
     <PackageId>TradeRouter.Net</PackageId>
     <Description>High-performance .NET maritime shortest-path routing library on the Marnet network from searoute-py 1.6.0, derived from Eurostat SeaRoute, with North American rail routing on the BTS North American Rail Network.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Pack fails on any breaking change to the public API against the last release. Raise the baseline after each release. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>2.18.0</PackageValidationBaselineVersion>
     <PackageTags>maritime;searoute;rail;routing;geospatial;ports;geojson;dijkstra;eurostat</PackageTags>
   </PropertyGroup>
 

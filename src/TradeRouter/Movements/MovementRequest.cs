@@ -58,7 +58,9 @@ public sealed class MovementRequest
 
     /// <summary>
     /// Cargo weight in tonnes, gross physical weight. When set, each leg and the totals also report absolute
-    /// CO2e in kilograms; otherwise only the per-tonne figures are reported.
+    /// CO2e in kilograms; otherwise only the per-tonne figures are reported. Main carriage is charged on it. A pickup
+    /// or delivery run is charged on the load worked out from its stops' <see cref="MovementLeg.StopKg"/>, and stops
+    /// without a weight share whatever is left of this weight equally.
     /// </summary>
     public double? CargoTonnes { get; set; }
 
@@ -67,6 +69,8 @@ public sealed class MovementRequest
     /// per-TEU rate instead of the per-tonne rate, and road and rail legs are charged on the greater of
     /// <see cref="CargoTonnes"/> and the GLEC average of 10 t per TEU, since a light container still needs a whole
     /// truck or wagon slot. Air legs use <see cref="CargoTonnes"/>, or the TEU average when no weight is given.
+    /// The count applies to main carriage and to a single pickup or delivery; it is never shared across the stops of
+    /// pickup or delivery runs, which carry only the <see cref="MovementLeg.StopTeu"/> stated on them.
     /// </summary>
     public double? CargoTeu { get; set; }
 

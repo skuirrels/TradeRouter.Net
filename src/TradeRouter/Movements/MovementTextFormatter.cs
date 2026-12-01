@@ -10,21 +10,30 @@ internal static class MovementTextFormatter
     internal static string Format(MovementResult movement, bool includeExplanations)
     {
         var output = new StringBuilder();
+        // The Kind column is 10 wide, as it always was, and widens only when a run label such as "Delivery[12]" needs it.
+        int kindWidth = Math.Max(10, movement.Legs.Select(leg => FormatKind(leg).Length + 1).DefaultIfEmpty(0).Max());
+        string kindHeader = "Kind".PadRight(kindWidth);
+        string blankLead = string.Empty.PadRight(24 + kindWidth);
         AppendInvariant(output,
-            $"{"Leg",-4}{"Kind",-10}{"Mode",-6}{"From",-7}{"To",-7}{"Distance",9} {"Distance basis",20}{"Modelled transit time",24}{"CO2e rate",16}{"CO2e per tonne",16}{"CO2e total",12}{"Basis",20}  Choke points");
+            $"{"Leg",-4}{kindHeader}{"Mode",-6}{"From",-7}{"To",-7}{"Distance",9} {"Distance basis",20}{"Modelled transit time",24}{"CO2e rate",16}{"CO2e per tonne",16}{"CO2e total",12}{"Basis",20}  Choke points");
         AppendInvariant(output,
-            $"{"",-34}{"",9} {"",20}{"hours",24}{"g per t-km",16}{"kg per t cargo",16}{"kg",12}");
+            $"{blankLead}{"",9} {"",20}{"hours",24}{"g per t-km",16}{"kg per t cargo",16}{"kg",12}");
 
         foreach (var leg in movement.Legs)
         {
             AppendInvariant(output,
-                $"{leg.Sequence,-4}{leg.Leg.Kind,-10}{leg.Leg.Mode,-6}{leg.From.Label,-7}{leg.To.Label,-7}{leg.Length,9:N0} {movement.Units}{leg.Feature.Properties.DistanceBasis,20}{leg.TransitHours,24:N1}{leg.Co2eGramsPerTonneKm,16:N1}{leg.Co2eKgPerTonne,16:N1}{FormatNullable(leg.Co2eKg),12}{leg.Co2eBasis,20}  {FormatPassages(leg.Feature.Properties.TraversedPassages)}");
+                $"{leg.Sequence,-4}{FormatKind(leg).PadRight(kindWidth)}{leg.Leg.Mode,-6}{leg.From.Label,-7}{leg.To.Label,-7}{leg.Length,9:N0} {movement.Units}{leg.Feature.Properties.DistanceBasis,20}{leg.TransitHours,24:N1}{leg.Co2eGramsPerTonneKm,16:N1}{leg.Co2eKgPerTonne,16:N1}{FormatNullable(leg.Co2eKg),12}{leg.Co2eBasis,20}  {FormatPassages(leg.Feature.Properties.TraversedPassages)}");
         }
 
         AppendInvariant(output,
-            $"{"Total",-34}{movement.TotalLength,9:N0} {movement.Units}{"",20}{movement.TotalTransitHours,24:N1}{"",16}{movement.TotalCo2eKgPerTonne,16:N1}{FormatNullable(movement.TotalCo2eKg),12}{"",20}  {FormatCargo(movement)}");
+            $"{"Total".PadRight(24 + kindWidth)}{movement.TotalLength,9:N0} {movement.Units}{"",20}{movement.TotalTransitHours,24:N1}{"",16}{movement.TotalCo2eKgPerTonne,16:N1}{FormatNullable(movement.TotalCo2eKg),12}{"",20}  {FormatCargo(movement)}");
         AppendInvariant(output,
             $"Modelled minimum = {movement.TotalDurationHours:N1} h travel + {movement.TotalOperationalAllowanceHours:N1} h sea operations + {movement.TotalPortHours:N0} h port handling + {movement.TotalConnectionHours:N0} h connections{FormatRailAllowances(movement)} = {movement.TotalTransitHours:N1} h ({movement.TotalTransitHours / 24.0:N1} days)");
+        if (movement.CriticalPath.Count != movement.Legs.Count)
+        {
+            AppendInvariant(output,
+                $"{"Critical path",-14} = legs {string.Join(", ", movement.CriticalPath)}: the slowest pickup run, main carriage and the slowest delivery run");
+        }
         AppendFallbackWarnings(output, movement);
 
         if (includeExplanations)
@@ -59,6 +68,10 @@ internal static class MovementTextFormatter
     // that ReplaceLineEndings recognises (CR, LF, CRLF, NEL, LS, PS and FF) becomes one space, and trailing
     // whitespace is removed so a warning prints the same wherever it falls in the report.
     private static string ToSingleLine(string text) => text.ReplaceLineEndings(" ").TrimEnd();
+
+    // A leg of a named run shows the run after its kind, such as "Pickup[2]".
+    private static string FormatKind(LegResult leg) =>
+        leg.Run is null ? leg.Leg.Kind.ToString() : $"{leg.Leg.Kind}[{leg.Run}]";
 
     private static string FormatPassages(IReadOnlyList<string>? passages) =>
         passages is null or { Count: 0 }
@@ -105,8 +118,16 @@ internal static class MovementTextFormatter
         if (!movement.TotalCo2eKg.HasValue)
             return "CO2e total     = not calculated because cargo weight or TEU count was not supplied";
 
+        // Legs whose load came from their run's stops are charged on that load, not on the movement's weight.
+        bool runLoads = movement.Legs.Any(leg => leg.Feature.Properties.CargoKg.HasValue || leg.Feature.Properties.CargoTeu.HasValue);
+        const string runLoadNote = "; pickup and delivery runs are charged on the load each leg carries";
+
         if (!movement.CargoTeu.HasValue)
-            return "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × cargo weight";
+        {
+            return runLoads
+                ? "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × the load each leg carries"
+                : "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × cargo weight";
+        }
 
         double? seaRate = movement.Legs
             .FirstOrDefault(leg => leg.Leg.Mode == TransportMode.Sea)?
@@ -114,7 +135,7 @@ internal static class MovementTextFormatter
         string rate = seaRate.HasValue
             ? seaRate.Value.ToString("#,0.#", CultureInfo.InvariantCulture)
             : "the configured";
-        return $"CO2e total     = kg of CO2e for this shipment: {rate} g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs";
+        return $"CO2e total     = kg of CO2e for this shipment: {rate} g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs{(runLoads ? runLoadNote : string.Empty)}";
     }
 
     private static void AppendInvariant(StringBuilder output, FormattableString line) =>

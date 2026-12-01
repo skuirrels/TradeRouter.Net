@@ -139,6 +139,13 @@ public sealed class TradeRouterProperties
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Kind { get; set; }
 
+    /// <summary>
+    /// Name of the pickup or delivery run the leg belongs to, when the movement names its runs. Movement legs only.
+    /// </summary>
+    [JsonPropertyName("run")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Run { get; set; }
+
     /// <summary>Code or name of the leg's start location.</summary>
     [JsonPropertyName("from")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -250,10 +257,28 @@ public sealed class TradeRouterProperties
     /// <summary>
     /// How <see cref="Co2eKg"/> was derived: "tonnes", "teu", or "teu_average_weight" when the leg was charged at the
     /// GLEC average of 10 t per TEU (no weight given, or a road or rail leg whose stated weight is below that average).
+    /// "even_split" marks a pickup or delivery leg whose load includes an equal share of the movement's weight, given
+    /// to stops that state none.
     /// </summary>
     [JsonPropertyName("co2e_basis")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Co2eBasis { get; set; }
+
+    /// <summary>
+    /// Load the leg was charged on, in kilograms, when it was worked out from the stops of a pickup or delivery run
+    /// rather than taken from the movement. Movement legs only.
+    /// </summary>
+    [JsonPropertyName("cargo_kg")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? CargoKg { get; set; }
+
+    /// <summary>
+    /// Containers the leg was charged on, in TEU, when worked out from the stops of a pickup or delivery run. Movement
+    /// legs only.
+    /// </summary>
+    [JsonPropertyName("cargo_teu")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? CargoTeu { get; set; }
 
     /// <summary>For an air leg, the service its emission intensity was taken for: "freighter", "belly" or "unknown".</summary>
     [JsonPropertyName("air_service")]
