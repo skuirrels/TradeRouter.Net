@@ -22,6 +22,7 @@
     <EmbeddedResource Include="Data\unlocode-rail-supplement.json" />
     <EmbeddedResource Include="Data\unlocode-airport-supplement.json" />
     <EmbeddedResource Include="Data\port-code-aliases.json" />
+    <EmbeddedResource Include="Data\rail-hubs.json" />
     <EmbeddedResource Include="Data\sea-areas.json" />
     <InternalsVisibleTo Include="TradeRouter.Tests" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />

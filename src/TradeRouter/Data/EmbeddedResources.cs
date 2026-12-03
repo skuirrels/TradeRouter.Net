@@ -274,6 +274,32 @@ public static class EmbeddedResources
     }
 
     /// <summary>
+    /// Loads rail-hubs.json, the United States' rail TOFC/COFC terminals in the BTS National Transportation Atlas
+    /// Database, each with the UN/LOCODE of the city it serves; tools/build-rail-hub-data.py writes it.
+    /// </summary>
+    public static RailHubDatabase LoadRailHubs()
+    {
+        using var stream = CurrentAssembly.GetManifestResourceStream("TradeRouter.Data.rail-hubs.json")
+            ?? throw new InvalidOperationException("Embedded resource 'TradeRouter.Data.rail-hubs.json' not found.");
+
+        using var doc = JsonDocument.Parse(stream);
+        var hubs = new List<RailHub>();
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            hubs.Add(new RailHub(
+                item.GetProperty("id").GetString()!,
+                item.GetProperty("name").GetString()!,
+                item.GetProperty("country").GetString()!,
+                item.GetProperty("code").GetString(),
+                item.GetProperty("city").GetString(),
+                item.GetProperty("state").GetString(),
+                item.GetProperty("railroads").GetString(),
+                new Coordinate(item.GetProperty("lon").GetDouble(), item.GetProperty("lat").GetDouble())));
+        }
+        return new RailHubDatabase(hubs);
+    }
+
+    /// <summary>
     /// Loads and builds the PortDatabase from the embedded ports.json.gz dataset.
     /// </summary>
     public static PortDatabase LoadPortDatabase()
