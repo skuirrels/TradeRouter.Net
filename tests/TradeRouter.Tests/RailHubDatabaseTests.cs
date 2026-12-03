@@ -78,5 +78,6 @@ public class RailHubDatabaseTests
         foreach (var hub in hubs.All)
             unLocodes.GetByCode(hub.Code!)!.Name.Should().NotMatchRegex("(?i)\\b(apt|airport)\\b", hub.Id);
         hubs.GetById("ntad-224")!.Code.Should().Be("USSTP", "NTAD's St. Paul is UNECE's Saint Paul, not South Saint Paul");
+        hubs.GetById("ntad-127")!.Code.Should().Be("USEWR", "UNECE's Port Elizabeth, NJ is a town 168 km south of the Elizabeth Marine Terminal");
     }
 }
