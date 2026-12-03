@@ -57,6 +57,21 @@ public class AirportDatabaseTests
     }
 
     [Fact]
+    public void FindNearestAirport_TakesTheLowestCodeAtASharedPosition()
+    {
+        var shared = new Coordinate(-88.45, 17.54);
+        var database = new AirportDatabase(
+        [
+            Entry("BZTZA", "Belize City Municipal", shared, LocationFunctions.Airport),
+            Entry("BZZZZ", "Further", new Coordinate(-88.0, 17.0), LocationFunctions.Airport),
+            Entry("BZINB", "Independence", shared, LocationFunctions.Airport),
+        ]);
+
+        database.FindNearestAirport(shared)!.Code.Should().Be("BZINB");
+        database.FindNearestAirport(new Coordinate(-88.46, 17.55))!.Code.Should().Be("BZINB");
+    }
+
+    [Fact]
     public void Engine_ListsTheEmbeddedAirportsIncludingSupplementedOnes()
     {
         var airports = TradeRouterEngine.Default.Airports;
@@ -70,6 +85,19 @@ public class AirportDatabaseTests
     }
 
     [Fact]
+    public void Engine_FindsEachAirportOrTheLowestCodeAtItsPosition()
+    {
+        var airports = TradeRouterEngine.Default.Airports;
+        var lowestAtPosition = airports.All
+            .GroupBy(airport => airport.Coordinate!.Value)
+            .ToDictionary(position => position.Key, position => position.First().Code);
+
+        foreach (var airport in airports.All)
+            airports.FindNearestAirport(airport.Coordinate!.Value)!.Code.Should().Be(lowestAtPosition[airport.Coordinate!.Value], airport.Code);
+        lowestAtPosition.Should().HaveCountLessThan(airports.Count, "some embedded airports share a position");
+    }
+
+    [Fact]
     public void UnLocodeDatabase_CountsOnlyTheEntriesItHolds()
     {
         var database = new UnLocodeDatabase(
@@ -79,6 +107,15 @@ public class AirportDatabaseTests
         ]);
 
         database.CountWithCoordinates.Should().Be(1);
+    }
+
+    [Fact]
+    public void UnLocodeDatabase_FindsACodeGivenWithSpaces()
+    {
+        var database = new UnLocodeDatabase([Entry(" GBLHR ", "Heathrow Apt/London", new Coordinate(-0.45, 51.47), LocationFunctions.Airport)]);
+
+        database.GetByCode("GBLHR").Should().NotBeNull();
+        AirportDatabase.FromUnLocodes(database).GetByCode("GBLHR").Should().NotBeNull();
     }
 
     [Fact]

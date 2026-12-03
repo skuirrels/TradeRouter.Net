@@ -42,7 +42,11 @@ public sealed class AirportDatabase
         _airports = Array.AsReadOnly(_byCode.Values
             .OrderBy(entry => entry.Code.Trim().ToUpperInvariant(), StringComparer.Ordinal)
             .ToArray());
-        _kdTree = new KdTree<UnLocode>(_airports.Select(airport => (airport.Coordinate.GetValueOrDefault(), airport)));
+        // One point per position, holding the lowest code there, so airports that share a position resolve by
+        // rule rather than by the tree's layout. Adding 0.0 folds -0.0 into 0.0.
+        _kdTree = new KdTree<UnLocode>(_airports
+            .GroupBy(airport => (airport.Coordinate.GetValueOrDefault().Longitude + 0.0, airport.Coordinate.GetValueOrDefault().Latitude + 0.0))
+            .Select(position => (position.First().Coordinate.GetValueOrDefault(), position.First())));
     }
 
     /// <summary>Builds the airport database from a UN/LOCODE list.</summary>
@@ -59,6 +63,9 @@ public sealed class AirportDatabase
         return _byCode.TryGetValue(code.Trim(), out var airport) ? airport : null;
     }
 
-    /// <summary>Finds the airport nearest to a geographic coordinate, or null when there are none.</summary>
+    /// <summary>
+    /// Finds the airport nearest to a geographic coordinate, or null when there are none. Of airports that share a
+    /// position, the one with the lowest code is returned.
+    /// </summary>
     public UnLocode? FindNearestAirport(Coordinate coordinate) => _kdTree.Query(coordinate)?.Value;
 }

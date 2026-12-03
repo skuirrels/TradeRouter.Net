@@ -68,7 +68,7 @@ public sealed class UnLocodeDatabase
     {
         _byCode = new Dictionary<string, UnLocode>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
-            _byCode[entry.Code] = entry;
+            _byCode[entry.Code.Trim()] = entry;
         CountWithCoordinates = _byCode.Values.Count(entry => entry.Coordinate.HasValue);
     }
 
