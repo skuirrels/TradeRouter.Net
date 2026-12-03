@@ -6,7 +6,7 @@ All notable changes to TradeRouter.Net are recorded here. The format follows [Ke
 
 ### Added
 
-- `UnLocodeDatabase.Airports` lists every UN/LOCODE with the airport function and a coordinate, 8,762 of them, ordered by code, so callers can measure the distance to each airport as they do to the sea ports in `PortDatabase`. The airport function includes the airport supplement, such as Ningbo (`CNNBO`). UNECE gives the airport function to some city codes that share their IATA code with the airport, such as Rotterdam (`NLRTM`), so the list holds those cities, placed at the city, too.
+- `UnLocodeDatabase.Airports` lists every UN/LOCODE with the airport function and a coordinate, 8,762 of them, ordered by code, so callers can measure the distance from a place to each airport. `UnLocodeDatabase` had no way to list its entries. The airport function includes the airport supplement, such as Ningbo (`CNNBO`). UNECE gives the airport function to some city codes that share their IATA code with the airport, such as Rotterdam (`NLRTM`), so the list holds those cities, placed at the city, too. `CountWithCoordinates` no longer counts entries that a later duplicate replaces.
 
 ## [2.19.0] - 2026-12-01
 

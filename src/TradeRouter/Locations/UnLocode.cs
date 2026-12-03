@@ -73,18 +73,13 @@ public sealed class UnLocodeDatabase
     public UnLocodeDatabase(IEnumerable<UnLocode> entries)
     {
         _byCode = new Dictionary<string, UnLocode>(StringComparer.OrdinalIgnoreCase);
-        int withCoordinates = 0;
         foreach (var entry in entries)
-        {
             _byCode[entry.Code] = entry;
-            if (entry.Coordinate.HasValue)
-                withCoordinates++;
-        }
-        CountWithCoordinates = withCoordinates;
-        Airports = _byCode.Values
+        CountWithCoordinates = _byCode.Values.Count(entry => entry.Coordinate.HasValue);
+        Airports = Array.AsReadOnly(_byCode.Values
             .Where(entry => entry.IsAirport && entry.Coordinate.HasValue)
-            .OrderBy(entry => entry.Code, StringComparer.Ordinal)
-            .ToArray();
+            .OrderBy(entry => entry.Code.ToUpperInvariant(), StringComparer.Ordinal)
+            .ToArray());
     }
 
     /// <summary>

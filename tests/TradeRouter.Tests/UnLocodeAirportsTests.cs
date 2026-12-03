@@ -21,6 +21,20 @@ public class UnLocodeAirportsTests
 
         database.Airports.Select(airport => airport.Code).Should().Equal("GBLHR", "GBMAN");
         database.Airports[1].Name.Should().Be("Manchester Airport", "a later duplicate replaces an earlier one");
+        database.CountWithCoordinates.Should().Be(3, "the replaced Manchester entry is no longer held");
+        database.Airports.Should().BeAssignableTo<System.Collections.ObjectModel.ReadOnlyCollection<UnLocode>>();
+    }
+
+    [Fact]
+    public void Airports_OrderCodesWhateverTheirCase()
+    {
+        var database = new UnLocodeDatabase(
+        [
+            new UnLocode("ZWHRE", "Harare", new Coordinate(31.09, -17.93), LocationFunctions.Airport),
+            new UnLocode("gbabc", "Lower-case", new Coordinate(-1, 52), LocationFunctions.Airport),
+        ]);
+
+        database.Airports.Select(airport => airport.Code).Should().Equal("gbabc", "ZWHRE");
     }
 
     [Fact]
