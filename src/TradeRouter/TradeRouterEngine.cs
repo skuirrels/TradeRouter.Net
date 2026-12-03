@@ -28,6 +28,7 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
     private readonly Lazy<PortDatabase> _lazyPorts;
     private readonly string _maritimeDistanceSource;
     private readonly Lazy<UnLocodeDatabase> _lazyUnLocodes = new(EmbeddedResources.LoadUnLocodes, LazyThreadSafetyMode.ExecutionAndPublication);
+    private readonly Lazy<AirportDatabase> _lazyAirports;
     private readonly Lazy<IReadOnlyDictionary<string, string>> _lazyPortCodeAliases = new(EmbeddedResources.LoadPortCodeAliases, LazyThreadSafetyMode.ExecutionAndPublication);
     private readonly Lazy<MaritimeGraph> _lazyRailGraph = new(EmbeddedResources.LoadRailGraph, LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -41,6 +42,12 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
     /// Gets the embedded UN/LOCODE list, used to resolve movement locations that are not sea ports.
     /// </summary>
     public UnLocodeDatabase UnLocodes => _lazyUnLocodes.Value;
+
+    /// <summary>
+    /// Gets the airports: the embedded UN/LOCODEs with the airport function and a coordinate, indexed as
+    /// <see cref="Ports"/> indexes the sea ports.
+    /// </summary>
+    public AirportDatabase Airports => _lazyAirports.Value;
 
     /// <summary>
     /// Gets the embedded North American rail graph, the main line of the BTS North American Rail Network, used to
@@ -68,6 +75,7 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
         _lazyGraph = new Lazy<MaritimeGraph>(() => graph);
         _lazyPorts = new Lazy<PortDatabase>(() => ports);
         _maritimeDistanceSource = "custom_graph";
+        _lazyAirports = new Lazy<AirportDatabase>(() => AirportDatabase.FromUnLocodes(UnLocodes), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>
@@ -88,6 +96,7 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
         _lazyGraph = new Lazy<MaritimeGraph>(() => ValidateGraph(graphFactory()), LazyThreadSafetyMode.ExecutionAndPublication);
         _lazyPorts = new Lazy<PortDatabase>(() => portsFactory() ?? throw new InvalidOperationException("The port factory returned null."), LazyThreadSafetyMode.ExecutionAndPublication);
         _maritimeDistanceSource = maritimeDistanceSource;
+        _lazyAirports = new Lazy<AirportDatabase>(() => AirportDatabase.FromUnLocodes(UnLocodes), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <inheritdoc />

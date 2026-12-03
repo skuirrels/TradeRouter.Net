@@ -62,12 +62,6 @@ public sealed class UnLocodeDatabase
     public int CountWithCoordinates { get; }
 
     /// <summary>
-    /// Every entry with the airport function and a coordinate, ordered by code, for measuring distances to airports
-    /// as <see cref="Ports.PortDatabase"/> does for sea ports. Entries without a coordinate are left out.
-    /// </summary>
-    public IReadOnlyList<UnLocode> Airports { get; }
-
-    /// <summary>
     /// Initializes a new instance over the given entries. Later duplicates replace earlier ones.
     /// </summary>
     public UnLocodeDatabase(IEnumerable<UnLocode> entries)
@@ -76,11 +70,10 @@ public sealed class UnLocodeDatabase
         foreach (var entry in entries)
             _byCode[entry.Code] = entry;
         CountWithCoordinates = _byCode.Values.Count(entry => entry.Coordinate.HasValue);
-        Airports = Array.AsReadOnly(_byCode.Values
-            .Where(entry => entry.IsAirport && entry.Coordinate.HasValue)
-            .OrderBy(entry => entry.Code.ToUpperInvariant(), StringComparer.Ordinal)
-            .ToArray());
     }
+
+    /// <summary>The entries held, one per code.</summary>
+    internal IEnumerable<UnLocode> Entries => _byCode.Values;
 
     /// <summary>
     /// Looks up a code, case-insensitively.
