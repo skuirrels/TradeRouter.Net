@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using TradeRouter.Common;
 using TradeRouter.Spatial;
 
@@ -9,11 +10,15 @@ namespace TradeRouter.Ports;
 public sealed class PortDatabase
 {
     private readonly List<Port> _ports;
+    private readonly ReadOnlyCollection<Port> _all;
     private readonly Dictionary<string, IReadOnlyList<Port>> _portsByCode;
     private readonly KdTree<Port> _kdTree;
 
     /// <summary>Total number of ports.</summary>
     public int Count => _ports.Count;
+
+    /// <summary>Every port record, in load order.</summary>
+    public IReadOnlyList<Port> All => _all;
 
     /// <summary>
     /// Initializes a new instance of <see cref="PortDatabase"/>.
@@ -22,6 +27,7 @@ public sealed class PortDatabase
     {
         ArgumentNullException.ThrowIfNull(ports);
         _ports = ports.ToList();
+        _all = _ports.AsReadOnly();
         var portsByCode = new Dictionary<string, List<Port>>(StringComparer.OrdinalIgnoreCase);
 
         var treeItems = new List<(Coordinate Point, Port Value)>(_ports.Count);
