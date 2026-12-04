@@ -31,6 +31,7 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
     private readonly Lazy<AirportDatabase> _lazyAirports;
     private readonly Lazy<IReadOnlyDictionary<string, string>> _lazyPortCodeAliases = new(EmbeddedResources.LoadPortCodeAliases, LazyThreadSafetyMode.ExecutionAndPublication);
     private readonly Lazy<MaritimeGraph> _lazyRailGraph = new(EmbeddedResources.LoadRailGraph, LazyThreadSafetyMode.ExecutionAndPublication);
+    private readonly Lazy<RailHubDatabase> _lazyRailHubs = new(EmbeddedResources.LoadRailHubs, LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <inheritdoc />
     public MaritimeGraph Graph => _lazyGraph.Value;
@@ -48,6 +49,13 @@ public sealed class TradeRouterEngine : ITradeRouterEngine
     /// <see cref="Ports"/> indexes the sea ports.
     /// </summary>
     public AirportDatabase Airports => _lazyAirports.Value;
+
+    /// <summary>
+    /// Gets the freight rail hubs: the United States' rail TOFC/COFC terminals in the BTS National Transportation
+    /// Atlas Database, each with the UN/LOCODE of the city it serves, indexed as <see cref="Ports"/> indexes the sea
+    /// ports.
+    /// </summary>
+    public RailHubDatabase RailHubs => _lazyRailHubs.Value;
 
     /// <summary>
     /// Gets the embedded North American rail graph, the main line of the BTS North American Rail Network, used to

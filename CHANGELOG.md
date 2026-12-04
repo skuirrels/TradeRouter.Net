@@ -8,6 +8,12 @@ All notable changes to TradeRouter.Net are recorded here. The format follows [Ke
 
 - Twelve airport codes are now placed at their airports. Their UNECE or generated GeoNames positions lay 72 to 4,390 km away, so air legs to them were routed to the wrong place without an error. Boa Vista, Cape Verde (`CVBVC`), was placed at Boa Vista in Brazil, Wuhai (`CNWAA`) 1,404 km away and Tongren Fenhuang Apt (`CNTEN`) at Tongren in Qinghai. Aksu (`CNAKU`), Golmud (`CNGOQ`), Viru Viru (`BOVVI`), Loreto (`MXLTO`), Popayan (`COPPN`), Cauayan (`PHCYZ`), Shimojishima (`JPSHI`), Gassim (`SAELQ`) and Kilimanjaro (`TZJRO`) move 72 to 617 km. Each reviewed row in the coordinate supplement cites the OurAirports airport carrying the code's IATA code. A Lisbon to Boa Vista air leg is now 2,845 km rather than 6,555 km.
 
+## [2.21.0] - 2026-12-03
+
+### Added
+
+- `TradeRouterEngine.RailHubs` returns a `RailHubDatabase` of the 241 US rail TOFC/COFC terminals in the BTS National Transportation Atlas Database (public domain), as `Ports` holds the sea ports and `Airports` the airports. Each `RailHub` has NTAD's identifier, name, city, state, railroads and position, and the UN/LOCODE of the city it serves. `All` lists them, `GetById` looks one up, `GetByCode` returns the hubs serving a UN/LOCODE (several for a city such as Chicago) and `FindNearestRailHub` finds the hub nearest a coordinate. `tools/build-rail-hub-data.py` writes the data.
+
 ## [2.20.0] - 2026-12-03
 
 ### Added
@@ -278,6 +284,7 @@ First release on nuget.org.
 - All data is embedded as compressed JSON. A symbols package with Source Link ships alongside.
 - Releases are published from GitHub Actions through nuget.org Trusted Publishing.
 
+[2.21.0]: https://github.com/skuirrels/TradeRouter.Net/releases/tag/v2.21.0
 [2.20.0]: https://github.com/skuirrels/TradeRouter.Net/releases/tag/v2.20.0
 [2.19.0]: https://github.com/skuirrels/TradeRouter.Net/releases/tag/v2.19.0
 [2.18.0]: https://github.com/skuirrels/TradeRouter.Net/releases/tag/v2.18.0

@@ -339,19 +339,22 @@ Console.WriteLine($"{route.Properties.Length:N0} {route.Properties.Units}");
 
 The port list holds some ports under a code UN/LOCODE does not use, such as `AGSJS` for St John's, Antigua, whose official code is `AGSJO`. A reviewed alias list, [port-code-aliases.json](https://github.com/skuirrels/TradeRouter.Net/blob/main/src/TradeRouter/Data/port-code-aliases.json), maps 83 official codes to the port list's record, which `port_dest` then reports under its own code. 22 of them are Chinese and Thai city or port codes whose port-list record is filed under the city's airport code, such as `CNNBO` for the port of Ningbo, held as `CNNGB`, so `TradeRoutes.Calculate("CNNBO", "NLRTM")` routes from it. Some upstream port codes occur more than once. A code-only route takes the record nearest the code's UN/LOCODE position; without one, records within 50 km of each other are one port listed twice, such as Nhava Sheva and Jawaharlal Nehru Port under `INNSA`, and the terminal record is taken. It throws only when the records lie further apart and UN/LOCODE has no position to choose between them. Use `TradeRouterEngine.Default.Ports.GetByCodeCandidates(code)` to inspect those records.
 
-### Ports and airports
+### Ports, airports and rail hubs
 
-`TradeRouterEngine.Default.Ports` holds the sea port list and `TradeRouterEngine.Default.Airports` the airports: the UN/LOCODEs with the airport function and a coordinate. Both list their records in `All`, look one up by code and find the one nearest a position.
+`TradeRouterEngine.Default.Ports` holds the sea port list, `TradeRouterEngine.Default.Airports` the airports (the UN/LOCODEs with the airport function and a coordinate) and `TradeRouterEngine.Default.RailHubs` the freight rail hubs. Each lists its records in `All`, looks them up by code and finds the one nearest a position.
 
 ```csharp
 var engine = TradeRouterEngine.Default;
 var nearestPort = engine.Ports.FindNearestPort(new Coordinate(4.48, 51.92));
 var nearestAirport = engine.Airports.FindNearestAirport(new Coordinate(-0.45, 51.47)); // GBLHR
+var chicagoRamps = engine.RailHubs.GetByCode("USCHI"); // Corwith, Logistics Park Chicago, ...
 foreach (var airport in engine.Airports.All)
     Console.WriteLine($"{airport.Code} {airport.Name}");
 ```
 
 UNECE gives the airport function to some city codes that share their IATA code with the airport, such as Rotterdam (`NLRTM`), so those cities are airports too, placed at the city. Of airports that share a position, `FindNearestAirport` returns the one with the lowest code.
+
+The rail hubs are the 241 rail TOFC/COFC terminals in the US National Transportation Atlas Database, where trailers and containers move between rail and road or ship; they are in the United States only. Each `RailHub` carries NTAD's name, address city and state, the railroads serving it as NTAD writes them (`"BNSF, UP via OYLO"`), its position and `Code`, the UN/LOCODE of the city it serves, so `GetByCode` returns every hub a city has (Chicago's under `USCHI`). `GetById` looks one up by its NTAD identifier (`ntad-93`) and `FindNearestRailHub` finds the hub nearest a position.
 
 ### Engine or static facade
 
