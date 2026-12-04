@@ -7,6 +7,7 @@ All notable changes to TradeRouter.Net are recorded here. The format follows [Ke
 ### Fixed
 
 - Twelve airport codes are now placed at their airports. Their UNECE or generated GeoNames positions lay 72 to 4,390 km away, so air legs to them were routed to the wrong place without an error. Boa Vista, Cape Verde (`CVBVC`), was placed at Boa Vista in Brazil, Wuhai (`CNWAA`) 1,404 km away and Tongren Fenhuang Apt (`CNTEN`) at Tongren in Qinghai. Aksu (`CNAKU`), Golmud (`CNGOQ`), Viru Viru (`BOVVI`), Loreto (`MXLTO`), Popayan (`COPPN`), Cauayan (`PHCYZ`), Shimojishima (`JPSHI`), Gassim (`SAELQ`) and Kilimanjaro (`TZJRO`) move 72 to 617 km. Each reviewed row in the coordinate supplement cites the OurAirports airport carrying the code's IATA code. A Lisbon to Boa Vista air leg is now 2,845 km rather than 6,555 km.
+- Incheon Intl Apt/Seoul (`KRICN`) is now at Incheon International Airport on Yeongjong Island. UNECE placed it on the mainland, 24 km east.
 
 ## [2.21.0] - 2026-12-03
 

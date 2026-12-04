@@ -29,7 +29,7 @@ public class AirportCoordinateCorrectionTests
     {
         var rows = LoadCorrectionRows();
 
-        rows.Should().HaveCount(12);
+        rows.Should().HaveCount(13);
         foreach (var (code, source) in rows)
         {
             source.Should().MatchRegex(@"^OurAirports \S+ .+, IATA [A-Z]{3}; UNECE records .+; ", $"{code} must cite its airport");
@@ -52,6 +52,7 @@ public class AirportCoordinateCorrectionTests
     [InlineData("JPSHI", 125.14, 24.83)]  // Shimojishima.
     [InlineData("SAELQ", 43.77, 26.30)]   // Gassim, Prince Naif bin Abdulaziz.
     [InlineData("TZJRO", 37.07, -3.43)]   // Kilimanjaro International.
+    [InlineData("KRICN", 126.45, 37.47)]  // Incheon, on Yeongjong Island; UNECE placed it 24 km east.
     public void Locate_PlacesCorrectedAirportCodesAtTheirAirports(string code, double lon, double lat)
     {
         var resolved = TradeRoutes.Locate(code);
